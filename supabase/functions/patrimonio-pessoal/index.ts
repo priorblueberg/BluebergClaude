@@ -40,12 +40,16 @@ const CORS = {
  * (`instituicao = 'Conta Maurício'`), e nenhum usa mais a categoria antiga. O `ou` fica como rede:
  * se algo for recadastrado do jeito velho, aparece na conta em vez de sumir.
  *
- * `recebivel` marca a conta que nao e dinheiro em caixa e sim divida de alguem com o Daniel. Nela
- * o `contabilizar` nao serve para dividir a ponte, porque emprestimo nunca e receita nem despesa
- * do Daniel: cairia tudo em transferencia entre contas e a tabela nao mostraria movimento nenhum
- * (Daniel, 24/09/2026: "como mudamos o conceito, deve estar dividido entre entradas e saidas").
- * Ali quem divide e o TIPO do lancamento, e so a categoria `Transferência entre contas` fica na
- * terceira linha.
+ * A Conta Caju e o cartao de beneficios da empresa (Daniel, 24/09/2026): caixa de verdade, com
+ * credito mensal que e salario e gasto que e despesa.
+ *
+ * `recebivel` marca a conta que nao e dinheiro em caixa e sim divida entre o Daniel e outra
+ * pessoa. Nela o `contabilizar` nao serve para dividir a ponte, porque emprestimo nunca e receita
+ * nem despesa do Daniel: cairia tudo em transferencia entre contas e a tabela nao mostraria
+ * movimento nenhum (Daniel, 24/09/2026: "como mudamos o conceito, deve estar dividido entre
+ * entradas e saidas"). Ali quem divide e o TIPO do lancamento, e so a categoria
+ * `Transferência entre contas` fica na terceira linha. O SINAL do saldo diz quem deve a quem:
+ * positivo, a pessoa deve ao Daniel; negativo, o Daniel deve a ela.
  */
 const CONTAS: Record<string, {
   instituicao?: string; tipo_conta?: string; categoria?: string; ou?: string; recebivel?: true;
@@ -176,10 +180,10 @@ Deno.serve(async (req) => {
         .sort((a, b) => b.ate.localeCompare(a.ate));
     }
 
-    // O extrato de TODAS as contas, para o dash consolidado (Daniel, 23/09/2026). Mesmas colunas
-    // do extrato de uma conta, mais a conta de cada linha - que sai do proprio lancamento
-    // (instituicao + tipo de conta), e nao da lista fechada: aqui nao ha filtro vindo do
-    // navegador, entao nao ha o que restringir.
+    // O extrato de TODAS as contas, para o dash consolidado (Daniel, 23/09/2026) e para a tela de
+    // Receitas e Despesas (24/09/2026). Mesmas colunas do extrato de uma conta, mais a conta de
+    // cada linha - que sai do proprio lancamento (instituicao + tipo de conta), e nao da lista
+    // fechada: aqui nao ha filtro vindo do navegador, entao nao ha o que restringir.
     if (incluir.includes("extrato")) {
       const linhas: {
         data: string; descricao: string; valor: number | string; tipo: string;
