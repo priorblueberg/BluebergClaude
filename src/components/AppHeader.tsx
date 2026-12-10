@@ -176,6 +176,9 @@ export function AppHeader({ disableControls = false }: { disableControls?: boole
             <DropdownMenuItem onClick={() => navigate("/usuario")} className="text-xs cursor-pointer">
               Informações Pessoais
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => navigate("/usuario#senha")} className="text-xs cursor-pointer">
+              Alterar senha
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={handleLogout} className="text-xs cursor-pointer text-destructive">
               Sair
             </DropdownMenuItem>

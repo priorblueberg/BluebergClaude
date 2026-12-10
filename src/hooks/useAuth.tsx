@@ -9,6 +9,8 @@ interface AuthContextType {
   profileName: string | null;
   /** null = ainda carregando o papel do usuario. */
   isAdmin: boolean | null;
+  /** Modulo de Financas Pessoais (Caixa, Receitas e Despesas, Patrimonio Global). null = carregando. */
+  temFinancasPessoais: boolean | null;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   refreshCustodia: () => Promise<boolean | null>;
@@ -22,16 +24,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [hasProfile, setHasProfile] = useState<boolean | null>(null);
   const [profileName, setProfileName] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [temFinancasPessoais, setTemFinancasPessoais] = useState<boolean | null>(null);
 
   /** Papel vem do banco (invest.user_roles via invest.is_admin), nunca do e-mail. */
   const loadRole = useCallback(async () => {
-    const { data, error } = await supabase.rpc("is_admin");
-    if (error) {
-      console.error("Erro ao verificar papel do usuário", error);
-      setIsAdmin(false);
-      return;
-    }
-    setIsAdmin(data === true);
+    // Financas Pessoais e papel proprio (invest.tem_financas_pessoais), separado de admin: so a
+    // conta do Daniel tem. A edge function patrimonio-pessoal checa o mesmo papel no servidor.
+    const [admin, financas] = await Promise.all([
+      supabase.rpc("is_admin"),
+      supabase.rpc("tem_financas_pessoais"),
+    ]);
+    if (admin.error) console.error("Erro ao verificar papel do usuário", admin.error);
+    if (financas.error) console.error("Erro ao verificar acesso a Finanças Pessoais", financas.error);
+    setIsAdmin(admin.data === true);
+    setTemFinancasPessoais(financas.data === true);
   }, []);
 
   const loadProfile = useCallback(async (userId: string) => {
@@ -57,6 +63,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setHasProfile(null);
     setProfileName(null);
     setIsAdmin(null);
+    setTemFinancasPessoais(null);
     setLoading(false);
   }, []);
 
@@ -139,8 +146,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [user]);
 
   const value = useMemo(
-    () => ({ user, loading, hasProfile, profileName, isAdmin, signOut, refreshProfile, refreshCustodia }),
-    [user, loading, hasProfile, profileName, isAdmin, signOut, refreshProfile, refreshCustodia]
+    () => ({ user, loading, hasProfile, profileName, isAdmin, temFinancasPessoais, signOut, refreshProfile, refreshCustodia }),
+    [user, loading, hasProfile, profileName, isAdmin, temFinancasPessoais, signOut, refreshProfile, refreshCustodia]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

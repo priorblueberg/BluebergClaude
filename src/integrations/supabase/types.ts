@@ -1422,13 +1422,17 @@ export type Database = {
         Args: never
         Returns: boolean
       }
+      tem_financas_pessoais: {
+        Args: never
+        Returns: boolean
+      }
       ultimo_cdi_oficial: {
         Args: never
         Returns: string
       }
     }
     Enums: {
-      app_role: 'admin' | 'user'
+      app_role: 'admin' | 'user' | 'financas_pessoais'
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1559,7 +1563,7 @@ export const Constants = {
   },
   invest: {
     Enums: {
-      app_role: ["admin", "user"],
+      app_role: ["admin", "user", "financas_pessoais"],
     },
   },
 } as const

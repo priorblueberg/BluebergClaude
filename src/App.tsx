@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes, Navigate, Outlet } from "react-router-dom";
+import { BrowserRouter, Route, Routes, Navigate, Outlet, useLocation } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -24,10 +24,15 @@ import CarteiraRendaFixa from "@/pages/CarteiraRendaFixaPage";
 import CalculadoraPage from "@/pages/CalculadoraPage";
 import PosicaoConsolidadaPage from "@/pages/PosicaoConsolidadaPage";
 import PortfoliosPage from "@/pages/PortfoliosPage";
+import PatrimonioGlobalPage from "@/pages/PatrimonioGlobalPage";
+import CaixaPage from "@/pages/CaixaPage";
+import ReceitasDespesasPage from "@/pages/ReceitasDespesasPage";
 import NotFound from "./pages/NotFound";
 import LandingPage from "./pages/LandingPage";
 import { RecursoRendaFixa, RecursoFundos, RecursoAcoes, RecursoMoedas, RecursoAnalise, RecursoMetodologia } from "./pages/RecursosPages";
 import AuthPage from "./pages/AuthPage";
+import RedefinirSenhaPage from "./pages/RedefinirSenhaPage";
+import { veioDoLinkDeRecuperacao } from "./lib/recuperacaoDeSenha";
 import CadastroPage from "./pages/CadastroPage";
 import OnboardingPage from "./pages/OnboardingPage";
 import PlanosPage from "./pages/PlanosPage";
@@ -74,6 +79,35 @@ const AdminRoute = () => {
   return <Outlet />;
 };
 
+/**
+ * Financas Pessoais: papel proprio (invest.tem_financas_pessoais), que so a conta do Daniel tem.
+ * Nao e admin de proposito: ser admin do sistema nao abre as financas pessoais de ninguem.
+ * A rota barra a tela; a edge function patrimonio-pessoal barra o dado, com o mesmo papel.
+ */
+const FinancasPessoaisRoute = () => {
+  const { temFinancasPessoais } = useAuth();
+
+  if (temFinancasPessoais === null)
+    return (
+      <div className="flex min-h-screen items-center justify-center text-muted-foreground">
+        Carregando...
+      </div>
+    );
+  if (!temFinancasPessoais) return <Navigate to="/carteira" replace />;
+  return <Outlet />;
+};
+
+/**
+ * Se o Supabase nao reconhecer o endereco de retorno do e-mail de recuperacao, ele manda para a
+ * raiz do site (Site URL). Aqui o usuario e levado para a pagina de redefinicao de qualquer jeito.
+ */
+const LevaParaRedefinicao = () => {
+  const { pathname } = useLocation();
+  if (veioDoLinkDeRecuperacao && pathname !== "/redefinir-senha")
+    return <Navigate to="/redefinir-senha" replace />;
+  return null;
+};
+
 const OnboardingRoute = () => {
   const { user, loading, hasProfile } = useAuth();
   if (loading || hasProfile === null)
@@ -94,11 +128,14 @@ const App = () => (
         <Toaster />
         <Sonner />
         <BrowserRouter>
+          <LevaParaRedefinicao />
           <Routes>
             {/* Public routes. A raiz e a pagina comercial, o login fica em /auth e a abertura
                 de conta em /cadastro (fechada e reaberta em 25/11/2026). */}
             <Route path="/" element={<LandingPage />} />
             <Route path="/auth" element={<AuthPage />} />
+            {/* Destino do link de "Esqueci minha senha" (10/12/2026). */}
+            <Route path="/redefinir-senha" element={<RedefinirSenhaPage />} />
             {/* Paginas de recursos do institucional (25/11/2026). */}
             <Route path="/recursos/renda-fixa" element={<RecursoRendaFixa />} />
             <Route path="/recursos/fundos" element={<RecursoFundos />} />
@@ -134,14 +171,16 @@ const App = () => (
                 <Route path="/configuracoes" element={<Configuracoes />} />
                 <Route path="/usuario" element={<Usuario />} />
 
+                {/* Financas Pessoais: so a conta do Daniel (10/12/2026). O modulo saiu do ar para
+                    todos em 25/11/2026 e voltou so para ele, pelo papel financas_pessoais. */}
+                <Route element={<FinancasPessoaisRoute />}>
+                  <Route path="/patrimonio-global" element={<PatrimonioGlobalPage />} />
+                  <Route path="/caixa" element={<CaixaPage />} />
+                  <Route path="/receitas-e-despesas" element={<ReceitasDespesasPage />} />
+                </Route>
+
                 {/* Somente admin */}
                 <Route element={<AdminRoute />}>
-                  {/* Modulo Caixa em STANDBY (Daniel, 25/11/2026): Patrimonio Global, Caixa e Receitas e
-                      Despesas sairam do ar ate a reabertura. As telas continuam no codigo; para religar,
-                      volte o element de cada rota para a pagina e tire o standby no AppSidebar. */}
-                  <Route path="/patrimonio-global" element={<Navigate to="/carteira" replace />} />
-                  <Route path="/caixa" element={<Navigate to="/carteira" replace />} />
-                  <Route path="/receitas-e-despesas" element={<Navigate to="/carteira" replace />} />
                   {/* Gerenciais: fora do menu (standby), mas a URL segue valendo para admin. */}
                   <Route path="/custodia" element={<Custodia />} />
                   <Route path="/controle-carteiras" element={<ControleCarteiras />} />

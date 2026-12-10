@@ -130,7 +130,7 @@ export { default as CarteiraAnaliseIndividual } from "./AnaliseIndividualPage";
 export { default as Movimentacoes } from "./MovimentacoesPage";
 export { default as Eventos } from "./EventosPage";
 export { default as Configuracoes } from "./ConfiguracoesPage";
-export const Usuario = () => <PageStub title="Usuário" />;
+export { default as Usuario } from "./UsuarioPage";
 export { default as Admin } from "./AdminPage";
 export { default as Custodia } from "./CustodiaPage";
 export { default as ControleCarteiras } from "./ControleCarteirasPage";

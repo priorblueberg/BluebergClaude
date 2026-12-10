@@ -19,6 +19,7 @@ import {
   ArrowDownUp,
 } from "lucide-react";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { useAuth } from "@/hooks/useAuth";
 import { useBoleta } from "@/contexts/BoletaContext";
 
 interface MenuItem {
@@ -28,24 +29,28 @@ interface MenuItem {
   adminOnly?: boolean;
   /** Fora do menu para todos, inclusive admin. Ver STANDBY abaixo. */
   standby?: boolean;
+  /** So para quem tem o papel financas_pessoais (a conta do Daniel). */
+  financasPessoais?: boolean;
 }
 
 /**
  * STANDBY (Daniel, 25/11/2026): com a abertura de contas chegando, o site mostra so o modulo de
  * Investimentos. O modulo Caixa (Patrimonio Global, Caixa, Receitas e Despesas) saiu do ar e as
  * telas gerenciais (Custodia, Controle de Carteiras, Admin, Calculadora) sairam do menu, inclusive
- * para admin. Para religar, basta tirar `standby: true` do item (e, no Caixa, voltar as rotas no App).
+ * para admin. Para religar, basta tirar `standby: true` do item. O modulo Caixa voltou em 10/12/2026
+ * so para a conta do Daniel (flag `financasPessoais`, papel no banco).
  */
 const menuItems: MenuItem[] = [
-  // Primeira opção do menu, a pedido do Daniel (21/09/2026). Só admin: é patrimônio pessoal, de
-  // outro banco, e a edge function que o lê também só responde a admin.
-  { title: "Patrimônio Global", url: "/patrimonio-global", icon: Wallet, adminOnly: true, standby: true },
+  // Primeira opção do menu, a pedido do Daniel (21/09/2026). Finanças Pessoais: em standby para
+  // todos desde 25/11/2026 e de volta em 10/12/2026 só para quem tem o papel financas_pessoais
+  // (a conta do Daniel). A edge function que lê o dado checa o mesmo papel.
+  { title: "Patrimônio Global", url: "/patrimonio-global", icon: Wallet, financasPessoais: true },
   // Os dois módulos do Blueberg convergem no Patrimônio Global (Daniel, 21/09/2026): Caixa logo
   // abaixo dele, Investimentos no resto do menu.
-  { title: "Caixa", url: "/caixa", icon: Banknote, adminOnly: true, standby: true },
+  { title: "Caixa", url: "/caixa", icon: Banknote, financasPessoais: true },
   // O resultado do mes aberto por categoria (Daniel, 24/09/2026): mesma origem do Caixa, logo
   // abaixo dele.
-  { title: "Receitas e Despesas", url: "/receitas-e-despesas", icon: ArrowDownUp, adminOnly: true, standby: true },
+  { title: "Receitas e Despesas", url: "/receitas-e-despesas", icon: ArrowDownUp, financasPessoais: true },
   { title: "Portfólios", url: "/portfolios", icon: Layers },
   { title: "Carteira de Investimentos", url: "/carteira", icon: LayoutGrid },
   { title: "Posição Consolidada", url: "/posicao-consolidada", icon: ClipboardList },
@@ -68,11 +73,15 @@ export function AppSidebar({
 }) {
   const location = useLocation();
   const isAdmin = useIsAdmin();
+  const { temFinancasPessoais } = useAuth();
   const { abrirBoleta } = useBoleta();
   const isActive = (url: string) =>
     url === "/carteira" ? location.pathname.startsWith("/carteira") : location.pathname === url;
 
-  const visibleItems = menuItems.filter(item => !item.standby && (!item.adminOnly || isAdmin));
+  const visibleItems = menuItems.filter(item =>
+    item.financasPessoais
+      ? temFinancasPessoais === true
+      : !item.standby && (!item.adminOnly || isAdmin));
   return (
     <aside
       className="fixed left-0 top-0 bottom-0 z-30 flex flex-col bg-[hsl(213,60%,20%)]"

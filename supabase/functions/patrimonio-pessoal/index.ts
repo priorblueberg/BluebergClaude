@@ -14,7 +14,8 @@
 //    financas, entao nem apertando a RLS de la o navegador conseguiria se identificar.
 //
 // Aqui a chave do segundo projeto fica em `FINANCAS_KEY`, um secret da funcao, e NUNCA chega ao
-// navegador. Quem chega identificado e o usuario do Blueberg, e a funcao so responde a admin.
+// navegador. Quem chega identificado e o usuario do Blueberg, e a funcao so responde a quem tem
+// o papel `financas_pessoais` (so a conta do Daniel, desde 10/12/2026).
 //
 // Quando a RLS do projeto de financas for apertada (tirar o `anon using (true)`), basta trocar o
 // secret pela service role: nada mais neste arquivo muda.
@@ -72,8 +73,11 @@ Deno.serve(async (req) => {
     // ── 1. Quem esta chamando ──
     //
     // A checagem roda com o JWT de quem chamou, contra o banco do Blueberg, e usa a mesma
-    // `invest.is_admin()` do resto do sistema. Repetir a regra aqui (comparar e-mail, por
-    // exemplo) criaria uma segunda definicao de admin que sairia do lugar com o tempo.
+    // `invest.tem_financas_pessoais()` que libera o menu no app. Repetir a regra aqui (comparar
+    // e-mail, por exemplo) criaria uma segunda definicao que sairia do lugar com o tempo.
+    //
+    // Desde 10/12/2026 o criterio NAO e mais ser admin: e ter o papel `financas_pessoais`, que so a
+    // conta do Daniel tem. Admin e papel de operacao do sistema; as financas pessoais sao dele.
     const auth = req.headers.get("Authorization") ?? "";
     if (!auth) return json({ ok: false, erro: "sem credencial" }, 401);
 
@@ -82,9 +86,9 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_ANON_KEY")!,
       { global: { headers: { Authorization: auth } }, db: { schema: "invest" } },
     );
-    const { data: ehAdmin, error: eAdmin } = await comoUsuario.rpc("is_admin");
-    if (eAdmin) return json({ ok: false, erro: `checagem de admin: ${eAdmin.message}` }, 500);
-    if (!ehAdmin) return json({ ok: false, erro: "apenas administradores" }, 403);
+    const { data: liberado, error: ePapel } = await comoUsuario.rpc("tem_financas_pessoais");
+    if (ePapel) return json({ ok: false, erro: `checagem de acesso: ${ePapel.message}` }, 500);
+    if (!liberado) return json({ ok: false, erro: "modulo nao liberado para esta conta" }, 403);
 
     // ── 2. O segundo banco ──
     const url = Deno.env.get("FINANCAS_URL");

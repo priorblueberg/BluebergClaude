@@ -1,3 +1,5 @@
+// Primeiro de tudo: le o link de recuperacao de senha antes de o cliente do Supabase limpar a URL.
+import "./lib/recuperacaoDeSenha";
 import '@fontsource/roboto-mono/400.css';
 import '@fontsource/roboto-mono/500.css';
 import '@fontsource/roboto-mono/600.css';
