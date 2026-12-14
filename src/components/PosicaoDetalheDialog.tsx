@@ -50,7 +50,8 @@ export interface PosicaoDetalheData {
   /** Razão social da empresa, em ação: vai abaixo do código do ativo. */
   razaoSocial?: string | null;
   /** Fim do período de análise da posição (a linha "Período de Análise"). */
-  dataFim?: string | null;
+  /** Obrigatorio, nao opcional: com `?` um ponto de montagem esquecia de preencher em silencio. */
+  dataFim: string | null;
   /** Dados da posição mostrados abaixo do resumo, em renda variável. */
   valorInvestido?: number | null;
   quantidade?: number | null;
@@ -314,7 +315,7 @@ export default function PosicaoDetalheDialog({ open, onClose, data, userId, data
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Período de Análise: de {fmtData(data.dataInicio)} a {fmtData(data.dataFim ?? null)}
+                  Período de Análise: de {fmtData(data.dataInicio)} a {fmtData(data.dataFim)}
                 </p>
               </div>
 
@@ -438,12 +439,12 @@ export default function PosicaoDetalheDialog({ open, onClose, data, userId, data
                     <Table className="table-fixed">
                       <TableHeader>
                         <TableRow>
-                          <TableHead className="w-[96px] text-xs">Data</TableHead>
-                          <TableHead className="w-[132px] text-xs">Tipo</TableHead>
-                          {ehRendaVariavel && <TableHead className="text-xs text-right">Quantidade</TableHead>}
+                          <TableHead className="w-[96px] text-[11px] font-semibold">Data</TableHead>
+                          <TableHead className="w-[132px] text-[11px] font-semibold">Tipo</TableHead>
+                          {ehRendaVariavel && <TableHead className="text-[11px] font-semibold text-right">Quantidade</TableHead>}
                           {/* "Valor da Cota" é o vocabulário de fundo; em ação o que existe é preço. */}
-                          <TableHead className="text-xs text-right">{ehRendaVariavel ? "Preço" : "Valor da Cota"}</TableHead>
-                          <TableHead className="text-xs text-right">Valor total</TableHead>
+                          <TableHead className="text-[11px] font-semibold text-right">{ehRendaVariavel ? "Preço" : "Valor da Cota"}</TableHead>
+                          <TableHead className="text-[11px] font-semibold text-right">Valor total</TableHead>
                           <TableHead className="w-[76px]" />
                         </TableRow>
                       </TableHeader>
@@ -452,13 +453,13 @@ export default function PosicaoDetalheDialog({ open, onClose, data, userId, data
                           const isAuto = m.origem === "automatico";
                           return (
                             <TableRow key={m.id}>
-                              <TableCell className="w-[96px] whitespace-nowrap text-sm tabular-nums">{fmtData(m.data)}</TableCell>
-                              <TableCell className="w-[132px] truncate text-sm">{m.tipo_movimentacao}</TableCell>
+                              <TableCell className="w-[96px] whitespace-nowrap text-[11px] tabular-nums">{fmtData(m.data)}</TableCell>
+                              <TableCell className="w-[132px] truncate text-[11px]">{m.tipo_movimentacao}</TableCell>
                               {ehRendaVariavel && (
-                                <TableCell className="truncate text-sm text-right tabular-nums">{fmtQtd(m.quantidade)}</TableCell>
+                                <TableCell className="truncate text-[11px] text-right tabular-nums">{fmtQtd(m.quantidade)}</TableCell>
                               )}
-                              <TableCell className="truncate text-sm text-right tabular-nums">{fmtPreco(m.preco_unitario)}</TableCell>
-                              <TableCell className="truncate text-sm text-right tabular-nums">{fmtBrl(m.valor)}</TableCell>
+                              <TableCell className="truncate text-[11px] text-right tabular-nums">{fmtPreco(m.preco_unitario)}</TableCell>
+                              <TableCell className="truncate text-[11px] text-right tabular-nums">{fmtBrl(m.valor)}</TableCell>
                               <TableCell className="w-[76px] text-right">
                                 {!isAuto && (
                                   <div className="flex justify-end gap-1">

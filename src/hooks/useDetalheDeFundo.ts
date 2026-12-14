@@ -185,6 +185,9 @@ export function useDetalheDeFundo(codigoCustodia: string | null): { detalhe: Pos
       grafico,
       tabelaRentabilidade: tabela,
       dataInicio: base.dataInicio,
+      // Mesma data que o grafico e a tabela usam acima: sem ela o "Periodo de Analise" da gaveta
+      // mostrava so o inicio (Daniel, 14/12/2026).
+      dataFim: base.fim,
       codigoCustodia: base.codigoCustodia,
       categoriaId: base.categoriaId,
       indexador: null,

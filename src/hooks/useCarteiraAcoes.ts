@@ -22,8 +22,8 @@ import { ateAData } from "@/lib/janelaDaCarteira";
 import { metricasDoProdutoNaJanela } from "@/lib/janelaDoProduto";
 import { dadosDaPosicao } from "@/lib/detalheDaPosicao";
 import {
-  dataGlobalEfetiva, fimDoProduto, linguetaDoFim, periodoDaCarteira, ultimaBarraReal, type BarraDeAcao,
-  type PeriodoDaCarteira,
+  dataGlobalEfetiva, encerramentoDoFundoPeloSaldo, fimDoProduto, linguetaDoFim, periodoDaCarteira,
+  ultimaBarraReal, type BarraDeAcao, type PeriodoDaCarteira,
 } from "@/lib/periodo";
 
 export interface PosicaoAcao {
@@ -231,11 +231,17 @@ export function useCarteiraAcoes() {
         prodRows.push(acoesRowsToDailyRows(rows));
 
         const ult = rows.length ? rows[rows.length - 1] : null;
+        // Encerramento do papel vem do SALDO calculado quando o cadastro nao diz nada, igual ao
+        // `useCarteiraFundos`. Venda total pela boleta nao preenche `custodia.resgate_total`, entao
+        // sem este fallback a linha de um papel ja vendido seguia correndo ate a data global e o
+        // Periodo de Analise da carteira nao parava no dia em que ela zerou (Daniel, 14/12/2026).
+        const encerramentoPapel = (p.resgate_total && p.resgate_total <= global ? p.resgate_total : null)
+          ?? encerramentoDoFundoPeloSaldo(rows.map((r) => ({ data: r.data, saldoBruto: r.valorPosicao })));
         // Periodo do papel: ate a ultima barra negociada, inclusive a do pregao em andamento.
         const fimPapel = fimDoProduto({
           dataGlobal: global,
           ultimoDado: ultimaBarraReal(barrasPorTicker.get(p.ticker) || [], global),
-          encerramento: p.resgate_total,
+          encerramento: encerramentoPapel,
         });
         const fimDaLinha = fimPapel ?? global;
         const m = metricasDoProdutoNaJanela(prodRows[prodRows.length - 1], calendario, dataInicio, fimDaLinha);

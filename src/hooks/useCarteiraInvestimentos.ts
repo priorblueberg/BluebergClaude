@@ -1,5 +1,5 @@
 /**
- * A carteira de Investimentos: as quatro carteiras por categoria somadas pelo MESMO motor de carteira.
+ * A carteira de Investimentos: as carteiras por categoria somadas pelo MESMO motor de carteira.
  *
  * Vivia dentro da lâmina de Investimentos (AppPages). Saiu para cá em 11/09/2026 porque a Posição
  * Consolidada tinha a própria cópia da conta, e as cópias já divergiam: ações entravam com ganho e
@@ -13,8 +13,8 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useDataReferencia } from "@/contexts/DataReferenciaContext";
-import { useCarteiraRF, type ProductListItem } from "@/hooks/useCarteiraRF";
-import { useCarteiraFundos } from "@/hooks/useCarteiraFundos";
+import { useCarteiraRF, useCarteiraTesouroDireto, type ProductListItem } from "@/hooks/useCarteiraRF";
+import { useCarteiraFundos, useCarteiraPrevidencia } from "@/hooks/useCarteiraFundos";
 import { useCarteiraMoedas } from "@/hooks/useCarteiraMoedas";
 import { useCarteiraAcoes } from "@/hooks/useCarteiraAcoes";
 import { calcularCarteiraRendaFixa } from "@/lib/carteiraRendaFixaEngine";
@@ -40,7 +40,9 @@ export function useCarteiraInvestimentos() {
   const { user } = useAuth();
   const { appliedVersion, dataReferenciaISO } = useDataReferencia();
   const rf = useCarteiraRF();
+  const tesouro = useCarteiraTesouroDireto();
   const fundos = useCarteiraFundos();
+  const previdencia = useCarteiraPrevidencia();
   const moedas = useCarteiraMoedas();
   const acoes = useCarteiraAcoes();
 
@@ -69,11 +71,15 @@ export function useCarteiraInvestimentos() {
     const juntar = (lista: ProductListItem[], rows: DailyRow[][]) => lista.map((item, i) => ({ item, rows: rows[i] ?? [] }));
     return [
       ...juntar(rf.productList, rf.allProductRows),
+      ...juntar(tesouro.productList, tesouro.allProductRows),
       ...juntar(fundos.productList, fundos.allProductRows),
+      ...juntar(previdencia.productList, previdencia.allProductRows),
       ...juntar(moedas.productList, moedas.allProductRows),
       ...juntar(acoes.productList, acoes.allProductRows),
     ];
-  }, [rf.productList, rf.allProductRows, fundos.productList, fundos.allProductRows,
+  }, [rf.productList, rf.allProductRows, tesouro.productList, tesouro.allProductRows,
+    fundos.productList, fundos.allProductRows,
+    previdencia.productList, previdencia.allProductRows,
     moedas.productList, moedas.allProductRows, acoes.productList, acoes.allProductRows]);
 
   const allProductRows = useMemo(() => produtos.map((p) => p.rows), [produtos]);

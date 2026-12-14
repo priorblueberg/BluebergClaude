@@ -47,8 +47,7 @@ interface FundoCustodia {
   } | null;
 }
 
-let _fundosCachedVersion: number | null = null;
-let _fundosCached: {
+interface CacheDaCarteira {
   carteiraInfo: CarteiraInfo | null;
   carteiraRows: CarteiraRFRow[];
   allProductRows: DailyRow[][];
@@ -56,23 +55,40 @@ let _fundosCached: {
   cdiRecords: CdiRecord[];
   calendario: { data: string; dia_util: boolean }[];
   periodo: PeriodoDaCarteira | null;
-} | null = null;
+}
 
-export function useCarteiraFundos() {
+/**
+ * Cache POR CARTEIRA (Daniel, 14/12/2026). Antes era uma variavel so, o que bastava enquanto
+ * este hook servia apenas aos Fundos de Investimentos. Com a Previdencia usando o mesmo motor,
+ * duas carteiras passam por aqui e uma sobrescreveria a outra.
+ */
+const _cacheVersao = new Map<string, number>();
+const _cache = new Map<string, CacheDaCarteira>();
+
+/**
+ * Carteira calculada pelo motor FUNDO (cota x quantidade). Serve tanto os Fundos de
+ * Investimentos quanto a Previdencia: a lamina e a mesma, muda so a categoria das posicoes
+ * (Daniel, 14/12/2026).
+ *
+ * O nome da carteira em `controle_de_carteiras` e o nome da categoria em `custodia` sao o
+ * mesmo texto; e por ele que as duas laminas nao enxergam as posicoes uma da outra.
+ */
+export function useCarteiraDeCotas(nomeCarteira = "Fundos de Investimentos") {
   const { user } = useAuth();
   const { appliedVersion, dataReferenciaISO } = useDataReferencia();
-  const [carteiraInfo, setCarteiraInfo] = useState<CarteiraInfo | null>(_fundosCached?.carteiraInfo ?? null);
-  const [carteiraRows, setCarteiraRows] = useState<CarteiraRFRow[]>(_fundosCached?.carteiraRows ?? []);
-  const [allProductRows, setAllProductRows] = useState<DailyRow[][]>(_fundosCached?.allProductRows ?? []);
-  const [productList, setProductList] = useState<ProductListItem[]>(_fundosCached?.productList ?? []);
-  const [cdiRecords, setCdiRecords] = useState<CdiRecord[]>(_fundosCached?.cdiRecords ?? []);
-  const [calendario, setCalendario] = useState<{ data: string; dia_util: boolean }[]>(_fundosCached?.calendario ?? []);
-  const [periodo, setPeriodo] = useState<PeriodoDaCarteira | null>(_fundosCached?.periodo ?? null);
-  const [loading, setLoading] = useState(_fundosCachedVersion === null);
+  const cached = _cache.get(nomeCarteira) ?? null;
+  const [carteiraInfo, setCarteiraInfo] = useState<CarteiraInfo | null>(cached?.carteiraInfo ?? null);
+  const [carteiraRows, setCarteiraRows] = useState<CarteiraRFRow[]>(cached?.carteiraRows ?? []);
+  const [allProductRows, setAllProductRows] = useState<DailyRow[][]>(cached?.allProductRows ?? []);
+  const [productList, setProductList] = useState<ProductListItem[]>(cached?.productList ?? []);
+  const [cdiRecords, setCdiRecords] = useState<CdiRecord[]>(cached?.cdiRecords ?? []);
+  const [calendario, setCalendario] = useState<{ data: string; dia_util: boolean }[]>(cached?.calendario ?? []);
+  const [periodo, setPeriodo] = useState<PeriodoDaCarteira | null>(cached?.periodo ?? null);
+  const [loading, setLoading] = useState(_cacheVersao.get(nomeCarteira) === undefined);
 
   useEffect(() => {
     if (!user) return;
-    if (_fundosCachedVersion === appliedVersion) return;
+    if (_cacheVersao.get(nomeCarteira) === appliedVersion) return;
     (async () => {
       setLoading(true);
 
@@ -80,7 +96,7 @@ export function useCarteiraFundos() {
         supabase
           .from("controle_de_carteiras")
           .select("nome_carteira, status, data_inicio, data_calculo, data_limite, resgate_total")
-          .eq("nome_carteira", "Fundos de Investimentos")
+          .eq("nome_carteira", nomeCarteira)
           .eq("user_id", user.id)
           .maybeSingle(),
         supabase
@@ -92,7 +108,11 @@ export function useCarteiraFundos() {
 
       const cartData = ateAData(cartBruto as any, dataReferenciaISO);
 
-      const fundos: FundoCustodia[] = (custodiaData || []).map((r: any) => ({
+      // A busca traz toda posicao com `fundo_id`, de qualquer categoria. Sem este filtro o PGBL
+      // apareceria TAMBEM na lamina de Fundos de Investimentos, e vice-versa.
+      const fundos: FundoCustodia[] = (custodiaData || [])
+        .filter((r: any) => (r.categorias?.nome || "Fundos de Investimentos") === nomeCarteira)
+        .map((r: any) => ({
         id: r.id,
         codigo_custodia: r.codigo_custodia,
         nome: r.nome,
@@ -117,8 +137,8 @@ export function useCarteiraFundos() {
         setCalendario([]);
         setPeriodo(null);
         setLoading(false);
-        _fundosCachedVersion = appliedVersion;
-        _fundosCached = { carteiraInfo: (cartData as CarteiraInfo) ?? null, carteiraRows: [], allProductRows: [], productList: [], cdiRecords: [], calendario: [], periodo: null };
+        _cacheVersao.set(nomeCarteira, appliedVersion);
+        _cache.set(nomeCarteira, { carteiraInfo: (cartData as CarteiraInfo) ?? null, carteiraRows: [], allProductRows: [], productList: [], cdiRecords: [], calendario: [], periodo: null });
         return;
       }
 
@@ -293,11 +313,21 @@ export function useCarteiraFundos() {
       setCdiRecords(mergedCdi);
       setCalendario(calendario);
       setPeriodo(per);
-      _fundosCachedVersion = appliedVersion;
-      _fundosCached = { carteiraInfo: info, carteiraRows: result, allProductRows: prodRows, productList: pList, cdiRecords: mergedCdi, calendario, periodo: per };
+      _cacheVersao.set(nomeCarteira, appliedVersion);
+      _cache.set(nomeCarteira, { carteiraInfo: info, carteiraRows: result, allProductRows: prodRows, productList: pList, cdiRecords: mergedCdi, calendario, periodo: per });
       setLoading(false);
     })();
   }, [user, appliedVersion]);
 
   return { carteiraInfo, carteiraRows, allProductRows, productList, cdiRecords, calendario, periodo, loading };
+}
+
+/** A lamina de Fundos de Investimentos. */
+export function useCarteiraFundos() {
+  return useCarteiraDeCotas("Fundos de Investimentos");
+}
+
+/** A lamina de Previdencia: PGBL e VGBL, mesmo motor, mesma tela. */
+export function useCarteiraPrevidencia() {
+  return useCarteiraDeCotas("Previdência");
 }

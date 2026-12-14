@@ -31,6 +31,23 @@ export interface SaldoMensal {
  */
 export type Modulo = "caixa" | "investimentos";
 
+/**
+ * De onde vem a linha de investimentos (seletor da página, Daniel 10/12/2026).
+ *
+ * - `blueberg`: o portfólio **Pessoal** calculado pelos motores. É o número vivo, mas hoje só tem
+ *   os fundos e uma ação - a renda fixa e as moedas do Daniel estão no portfólio de testes, e os
+ *   títulos públicos não existem porque falta o motor de Tesouro Direto.
+ * - `declarado`: o saldo que o Daniel digitava em `saldos_mensais` (`XP Investimentos` /
+ *   `Investimentos`). Cobre a carteira inteira, mas é manual e **parou em jul/2026**.
+ *
+ * Os dois existem porque nenhum está completo. Quando o Blueberg tiver a carteira toda, o
+ * declarado deixa de ser necessário.
+ */
+export type FonteDeInvestimentos = "blueberg" | "declarado";
+
+/** A chave de `saldos_mensais` que guarda o saldo declarado à mão. */
+const DECLARADO = "XP Investimentos|Investimentos";
+
 export interface LinhaDaConta {
   chave: string;
   rotulo: string;
@@ -62,6 +79,10 @@ export const CONTAS_DO_PATRIMONIO: {
   // ── Caixa ──
   { chave: "cc", rotulo: "Conta Corrente", instituicao: "Bradesco", tipoConta: "Conta Corrente", modulo: "caixa" },
   { chave: "cc_xp", rotulo: "Conta Digital", instituicao: "XP Investimentos", tipoConta: "Conta Corrente", modulo: "caixa" },
+  // Caixa da corretora: o dinheiro que espera aplicacao ou acabou de ser resgatado. E conta de
+  // caixa como as duas acima, apesar do nome (Daniel, 10/12/2026). Ficou sem linha de 21/09/2026
+  // ate aqui - ver o comentario em FORA_POR_DESENHO.
+  { chave: "cc_inv", rotulo: "Conta Investimento", instituicao: "XP Investimentos", tipoConta: "Conta Investimento", modulo: "caixa" },
   // Cartão de benefícios da empresa (Daniel, 24/09/2026). O crédito mensal é salário e o gasto é
   // despesa de verdade, então a conta entra no resultado como qualquer outra do caixa.
   { chave: "caju", rotulo: "Conta Caju", instituicao: "Conta Caju", tipoConta: "Conta Corrente", modulo: "caixa" },
@@ -73,7 +94,9 @@ export const CONTAS_DO_PATRIMONIO: {
   { chave: "luciana", rotulo: "Conta Luciana", instituicao: "Conta Luciana", tipoConta: "Conta Corrente", modulo: "caixa" },
   // ── Investimentos ──
   // Não vem de `saldos_mensais`: é o portfólio Pessoal, passado de fora (ver `investimentos`).
-  { chave: "portfolio", rotulo: "Portfólio Pessoal", instituicao: "", tipoConta: "", modulo: "investimentos" },
+  // "Investimentos" e nao "Portfolio Pessoal" (Daniel, 10/12/2026): a linha troca de fonte pelo
+  // seletor da pagina, e o portfolio do Blueberg e so uma das duas.
+  { chave: "portfolio", rotulo: "Investimentos", instituicao: "", tipoConta: "", modulo: "investimentos" },
   // Previdência é investimento, mas o Blueberg ainda não tem o produto: continua vindo do saldo
   // digitado, já sob Investimentos (decisão do Daniel, 21/09/2026).
   { chave: "previdencia", rotulo: "Previdência", instituicao: "Conta Previdência", tipoConta: "Investimentos", modulo: "investimentos" },
@@ -89,9 +112,11 @@ const FORA_POR_DESENHO: Record<string, string> = {
   // Os dólares da conta internacional. Também passam a vir do portfólio Pessoal, na carteira de
   // moedas (decisão do Daniel, 21/09/2026): o Blueberg deixa de separar a conta internacional.
   "XP Internacional|Investimentos": "substituída pelo portfólio Pessoal (moedas)",
-  // Já estava DENTRO do saldo acima ("ESCOPO: investido + Conta Investimento", na observação de
-  // cada mês), então sai junto com ele.
-  "XP Investimentos|Conta Investimento": "estava dentro do saldo da XP",
+  // A Conta Investimento ficava aqui, porque estava DENTRO do saldo acima ("ESCOPO: investido +
+  // Conta Investimento", na observação de cada mês). Quando aquele saldo digitado foi substituído
+  // pelo portfólio Pessoal, em 21/09/2026, a premissa morreu: o portfólio calcula ATIVOS e não tem
+  // caixa de corretora. A exclusão ficou e o saldo deixou de ser contado por qualquer linha, em
+  // toda a série (R$ 237.892,50 só em dez/2025). Tem linha própria desde 10/12/2026.
   // Dinheiro do Maurício guardado na XP do Daniel. É dele, não patrimônio do Daniel. Antes era
   // descontado do saldo da XP; agora vive no portfólio Maurício do Blueberg e simplesmente não
   // entra aqui.
@@ -108,12 +133,16 @@ const centavos = (n: number) => Math.round(n * 100) / 100;
 export function montarPatrimonioPorConta(
   saldos: SaldoMensal[],
   investimentos: Map<string, number> | null = null,
+  fonte: FonteDeInvestimentos = "blueberg",
 ): PatrimonioPorConta {
   const linhaPorConta = new Map(
     CONTAS_DO_PATRIMONIO
       .filter((c) => c.instituicao)
       .map((c) => [chaveDe(c.instituicao, c.tipoConta), c.chave]),
   );
+  // No modo declarado o saldo digitado DEIXA de ser descartado: ele é a linha de investimentos.
+  // Entrar aqui também o tira de `foraDaTabela`, porque passa a estar em uso.
+  if (fonte === "declarado") linhaPorConta.set(DECLARADO, "portfolio");
 
   // chave da linha -> "AAAA-MM" -> saldo
   const valores = new Map<string, Map<string, number>>(
@@ -149,7 +178,7 @@ export function montarPatrimonioPorConta(
     }
   }
 
-  if (investimentos && primeiroMes) {
+  if (fonte === "blueberg" && investimentos && primeiroMes) {
     const linha = valores.get("portfolio")!;
     for (const [ym, valor] of investimentos) {
       if (ym < primeiroMes) continue;

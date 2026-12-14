@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 import { useDataReferencia } from "@/contexts/DataReferenciaContext";
 import { HistoricoRentabilidadeChart } from "@/components/HistoricoRentabilidadeChart";
 import { useIbovespa } from "@/hooks/useIbovespa";
@@ -9,7 +10,6 @@ import type { DailyRow } from "@/lib/rendaFixaEngine";
 import RentabilidadeDetailTable from "@/components/RentabilidadeDetailTable";
 import PatrimonioChart, { serieDePatrimonio } from "@/components/PatrimonioChart";
 import { Badge } from "@/components/ui/badge";
-import LinguetaDeData from "@/components/LinguetaDeData";
 import type { PeriodoDaCarteira } from "@/lib/periodo";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -32,6 +32,11 @@ export interface LinhaCarteira {
   ativo: boolean;
   /** Fim do periodo do produto quando ele termina antes da data global (lingueta cinza). */
   lingueta?: string | null;
+  /**
+   * Posicoes anteriores do mesmo investimento, que migrou de fundo: aparecem dentro desta ao
+   * clique, em vez de ocuparem linha propria (Daniel, 02/10/2026). Ver `agruparPorMigracao`.
+   */
+  filhas?: LinhaCarteira[];
 }
 
 interface Props {
@@ -141,10 +146,21 @@ export default function CarteiraCategoriaView({
     return { patrimonio, ganho, rent, cdiAcum, sobreCdi };
   }, [carteiraRows, detailRows, dataReferenciaISO]);
 
-  const visiveis = useMemo(
-    () => linhas.filter((l) => mostrarEncerrados || l.ativo).sort((a, b) => b.patrimonio - a.patrimonio),
-    [linhas, mostrarEncerrados],
-  );
+  // A posicao que migrou segue a mesma regra de "Mostrar encerrados" da mae: ela e sempre encerrada.
+  const visiveis = useMemo(() => {
+    const cabe = (l: LinhaCarteira) => mostrarEncerrados || l.ativo;
+    return linhas
+      .filter(cabe)
+      .sort((a, b) => b.patrimonio - a.patrimonio)
+      .map((l) => ({ ...l, filhas: (l.filhas ?? []).filter(cabe) }));
+  }, [linhas, mostrarEncerrados]);
+
+  const [gruposAbertos, setGruposAbertos] = useState<Set<string>>(new Set());
+  const alternarGrupo = (chave: string) => setGruposAbertos((s) => {
+    const novo = new Set(s);
+    if (novo.has(chave)) novo.delete(chave); else novo.add(chave);
+    return novo;
+  });
 
   if (loading) return <p className="text-sm text-muted-foreground">Carregando...</p>;
 
@@ -170,8 +186,9 @@ export default function CarteiraCategoriaView({
       <div>
         <h1 className="text-lg font-semibold text-foreground">{titulo}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
+          {/* Sem lingueta (Daniel, 14/12/2026): a data final ja esta escrita aqui ao lado, e a
+              tag "ate 11/12" so repetia o que a propria frase diz. */}
           Período de Análise: de {fmtData(carteiraInfo.data_inicio)} a {fmtData(carteiraInfo.data_calculo)}
-          <LinguetaDeData data={periodo?.lingueta} dataGlobal={periodo?.dataGlobal} />
         </p>
       </div>
 
@@ -220,32 +237,67 @@ export default function CarteiraCategoriaView({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visiveis.map((l) => (
-                <TableRow
-                  key={l.chave}
-                  className={onClicarLinha ? "cursor-pointer" : undefined}
-                  onClick={onClicarLinha ? () => onClicarLinha(l.chave) : undefined}
-                >
-                  <TableCell className="max-w-[320px] font-medium">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate">{l.nome}</span>
-                      {l.alerta}
-                    </span>
-                    {l.detalhe && <span className="block text-xs text-muted-foreground">{l.detalhe}</span>}
-                  </TableCell>
-                  {mostrarCustodiante && (
-                    <TableCell className="max-w-[220px] truncate text-muted-foreground">{l.custodiante}</TableCell>
-                  )}
-                  <TableCell className="text-right">{fmtBrl(l.patrimonio)}</TableCell>
-                  <TableCell className="text-right">{fmtBrl(l.ganho)}</TableCell>
-                  <TableCell className="text-right">{fmtPct(l.rentabilidade)}</TableCell>
-                  <TableCell className="text-right">{fmtPct(l.sobreCdi ?? null)}</TableCell>
-                  <TableCell className="whitespace-nowrap text-center">
-                    <Badge variant={l.ativo ? "default" : "secondary"}>{l.ativo ? "Ativo" : "Encerrado"}</Badge>
-                    <LinguetaDeData data={l.lingueta} dataGlobal={periodo?.dataGlobal} />
-                  </TableCell>
-                </TableRow>
-              ))}
+              {visiveis.flatMap((l) => {
+                const aberto = gruposAbertos.has(l.chave);
+                const celulas = (x: LinhaCarteira, filha: boolean) => (
+                  <>
+                    <TableCell className={`max-w-[320px] ${filha ? "pl-10 font-normal" : "font-medium"}`}>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {!filha && (l.filhas?.length ?? 0) > 0 && (
+                          <button
+                            type="button"
+                            aria-label={aberto ? "Fechar posições anteriores" : "Ver posições anteriores"}
+                            onClick={(e) => { e.stopPropagation(); alternarGrupo(l.chave); }}
+                            className="shrink-0 text-muted-foreground hover:text-foreground"
+                          >
+                            <ChevronRight className={`h-3.5 w-3.5 transition-transform duration-200 ${aberto ? "rotate-90" : ""}`} />
+                          </button>
+                        )}
+                        <span className="truncate">{x.nome}</span>
+                        {x.alerta}
+                        {!filha && (l.filhas?.length ?? 0) > 0 && (
+                          <span className="shrink-0 whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                            veio de {l.filhas!.length === 1 ? "outro fundo" : `${l.filhas!.length} fundos`}
+                          </span>
+                        )}
+                      </span>
+                      {x.detalhe && <span className="block text-xs text-muted-foreground">{x.detalhe}</span>}
+                    </TableCell>
+                    {mostrarCustodiante && (
+                      <TableCell className="max-w-[220px] truncate text-muted-foreground">{x.custodiante}</TableCell>
+                    )}
+                    <TableCell className="text-right">{fmtBrl(x.patrimonio)}</TableCell>
+                    <TableCell className="text-right">{fmtBrl(x.ganho)}</TableCell>
+                    <TableCell className="text-right">{fmtPct(x.rentabilidade)}</TableCell>
+                    <TableCell className="text-right">{fmtPct(x.sobreCdi ?? null)}</TableCell>
+                    {/* Sem lingueta de data por linha (Daniel, 14/12/2026): a data final do
+                        calculo ja aparece no "Periodo de Analise" no topo da pagina, e repeti-la
+                        em cada linha so polui a coluna de status. */}
+                    <TableCell className="whitespace-nowrap text-center">
+                      <Badge variant={x.ativo ? "default" : "secondary"}>{x.ativo ? "Ativo" : "Encerrado"}</Badge>
+                    </TableCell>
+                  </>
+                );
+                return [
+                  <TableRow
+                    key={l.chave}
+                    className={onClicarLinha ? "cursor-pointer" : undefined}
+                    onClick={onClicarLinha ? () => onClicarLinha(l.chave) : undefined}
+                  >
+                    {celulas(l, false)}
+                  </TableRow>,
+                  // A mesma posição em outro fundo, antes da migração: só aparece ao abrir.
+                  ...(aberto ? (l.filhas ?? []).map((f) => (
+                    <TableRow
+                      key={f.chave}
+                      className={`bg-muted/20 ${onClicarLinha ? "cursor-pointer" : ""}`}
+                      onClick={onClicarLinha ? () => onClicarLinha(f.chave) : undefined}
+                    >
+                      {celulas(f, true)}
+                    </TableRow>
+                  )) : []),
+                ];
+              })}
             </TableBody>
           </Table>
         </div>

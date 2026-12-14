@@ -104,8 +104,7 @@ function getDateMinus(dateStr: string, days: number): string {
 
 // Cache de módulo: as duas páginas que usam o hook compartilham o mesmo
 // resultado enquanto a data de referência não muda.
-let _cartRFCachedVersion: number | null = null;
-let _cartRFCached: {
+interface CacheRF {
   carteiraInfo: CarteiraInfo | null;
   carteiraRows: CarteiraRFRow[];
   allProductRows: DailyRow[][];
@@ -115,27 +114,41 @@ let _cartRFCached: {
   allCustodiaForCategoria: CustodiaCategoriaItem[];
   calendario: { data: string; dia_util: boolean }[];
   periodo: PeriodoDaCarteira | null;
-} | null = null;
+}
 
-export function useCarteiraRF() {
+/**
+ * Cache POR CARTEIRA (Daniel, 14/12/2026). Antes era uma variavel so, o que bastava enquanto
+ * este hook servia apenas a Renda Fixa. O Tesouro Direto usa os MESMOS motores (os tres titulos
+ * do Daniel sao NTN-B Principal marcadas na curva, IPCA + taxa do negocio), entao duas carteiras
+ * passam por aqui e uma sobrescreveria a outra.
+ */
+const _cacheRFVersao = new Map<string, number>();
+const _cacheRF = new Map<string, CacheRF>();
+
+/**
+ * Carteira calculada pelos motores de renda fixa (acumulo de taxa, nao cota). Serve a Renda
+ * Fixa e ao Tesouro Direto: a lamina e a mesma, muda so a categoria das posicoes.
+ */
+export function useCarteiraDeTaxa(nomeCarteira = "Renda Fixa") {
+  const cached = _cacheRF.get(nomeCarteira) ?? null;
   const { user } = useAuth();
   const { appliedVersion, dataReferenciaISO } = useDataReferencia();
-  const [carteiraInfo, setCarteiraInfo] = useState<CarteiraInfo | null>(_cartRFCached?.carteiraInfo ?? null);
-  const [carteiraRows, setCarteiraRows] = useState<CarteiraRFRow[]>(_cartRFCached?.carteiraRows ?? []);
-  const [allProductRows, setAllProductRows] = useState<DailyRow[][]>(_cartRFCached?.allProductRows ?? []);
-  const [cdiRecords, setCdiRecords] = useState<CdiRecord[]>(_cartRFCached?.cdiRecords ?? []);
-  const [ibovespaData, setIbovespaData] = useState<{ data: string; pontos: number }[]>(_cartRFCached?.ibovespaData ?? []);
-  const [loading, setLoading] = useState(_cartRFCachedVersion === null);
-  const [productList, setProductList] = useState<ProductListItem[]>(_cartRFCached?.productList ?? []);
-  const [allCustodiaForCategoria, setAllCustodiaForCategoria] = useState<CustodiaCategoriaItem[]>(_cartRFCached?.allCustodiaForCategoria ?? []);
+  const [carteiraInfo, setCarteiraInfo] = useState<CarteiraInfo | null>(cached?.carteiraInfo ?? null);
+  const [carteiraRows, setCarteiraRows] = useState<CarteiraRFRow[]>(cached?.carteiraRows ?? []);
+  const [allProductRows, setAllProductRows] = useState<DailyRow[][]>(cached?.allProductRows ?? []);
+  const [cdiRecords, setCdiRecords] = useState<CdiRecord[]>(cached?.cdiRecords ?? []);
+  const [ibovespaData, setIbovespaData] = useState<{ data: string; pontos: number }[]>(cached?.ibovespaData ?? []);
+  const [loading, setLoading] = useState(_cacheRFVersao.get(nomeCarteira) === undefined);
+  const [productList, setProductList] = useState<ProductListItem[]>(cached?.productList ?? []);
+  const [allCustodiaForCategoria, setAllCustodiaForCategoria] = useState<CustodiaCategoriaItem[]>(cached?.allCustodiaForCategoria ?? []);
   // Calendário sai do hook porque o dashboard roda o motor de carteira por grupo
   // (categoria/instituição) para obter a rentabilidade de cada linha.
-  const [calendario, setCalendario] = useState<{ data: string; dia_util: boolean }[]>(_cartRFCached?.calendario ?? []);
-  const [periodo, setPeriodo] = useState<PeriodoDaCarteira | null>(_cartRFCached?.periodo ?? null);
+  const [calendario, setCalendario] = useState<{ data: string; dia_util: boolean }[]>(cached?.calendario ?? []);
+  const [periodo, setPeriodo] = useState<PeriodoDaCarteira | null>(cached?.periodo ?? null);
 
   useEffect(() => {
     if (!user) return;
-    if (_cartRFCachedVersion === appliedVersion) return;
+    if (_cacheRFVersao.get(nomeCarteira) === appliedVersion) return;
     (async () => {
       setLoading(true);
       const [{ data: todasCarteiras }, { data: custodiaData }] = await Promise.all([
@@ -150,7 +163,7 @@ export function useCarteiraRF() {
       ]);
 
       const cartData = ateAData(
-        (todasCarteiras || []).find((c: any) => c.nome_carteira === "Renda Fixa") as any,
+        (todasCarteiras || []).find((c: any) => c.nome_carteira === nomeCarteira) as any,
         dataReferenciaISO,
       );
 
@@ -174,7 +187,7 @@ export function useCarteiraRF() {
         }))
       );
       const rfProducts: CustodiaProduct[] = (custodiaData || [])
-        .filter((r: any) => r.categorias?.nome === "Renda Fixa")
+        .filter((r: any) => r.categorias?.nome === nomeCarteira)
         .map((r: any) => ({
           id: r.id,
           codigo_custodia: r.codigo_custodia,
@@ -236,10 +249,10 @@ export function useCarteiraRF() {
         setCalendario([]);
         setPeriodo(null);
         setLoading(false);
-        _cartRFCachedVersion = appliedVersion;
+        _cacheRFVersao.set(nomeCarteira, appliedVersion);
         // O cache acompanha a versao: sem isto, quem montasse o hook depois (voltar para a lamina)
         // herdava as series de um carregamento anterior e o CDI sumia de novo.
-        _cartRFCached = {
+        _cacheRF.set(nomeCarteira, {
           carteiraInfo: infoSemRF, carteiraRows: [], allProductRows: [], cdiRecords: cdiSemRF,
           ibovespaData: ibovSemRF, productList: [], calendario: [], periodo: null,
           allCustodiaForCategoria: (custodiaData || []).filter((r: any) => !r.resgate_total).map((r: any) => ({
@@ -247,7 +260,7 @@ export function useCarteiraRF() {
             valor_investido: Number(r.valor_investido),
             custodia_no_dia: r.custodia_no_dia != null ? Number(r.custodia_no_dia) : null,
           })),
-        };
+        });
         return;
       }
 
@@ -461,8 +474,8 @@ export function useCarteiraRF() {
       });
 
       setCarteiraRows(result);
-      _cartRFCachedVersion = appliedVersion;
-      _cartRFCached = { periodo: per, carteiraInfo: info, carteiraRows: result, allProductRows: allProdRows, cdiRecords: mergedCdi, ibovespaData: ibovRaw, productList: pList, allCustodiaForCategoria: (custodiaData || []).filter((r: any) => !r.resgate_total).map((r: any) => ({ categoria_nome: r.categorias?.nome || "Outros", valor_investido: Number(r.valor_investido), custodia_no_dia: r.custodia_no_dia != null ? Number(r.custodia_no_dia) : null })), calendario };
+      _cacheRFVersao.set(nomeCarteira, appliedVersion);
+      _cacheRF.set(nomeCarteira, { periodo: per, carteiraInfo: info, carteiraRows: result, allProductRows: allProdRows, cdiRecords: mergedCdi, ibovespaData: ibovRaw, productList: pList, allCustodiaForCategoria: (custodiaData || []).filter((r: any) => !r.resgate_total).map((r: any) => ({ categoria_nome: r.categorias?.nome || "Outros", valor_investido: Number(r.valor_investido), custodia_no_dia: r.custodia_no_dia != null ? Number(r.custodia_no_dia) : null })), calendario });
       setLoading(false);
     })();
   }, [user, appliedVersion]);
@@ -479,4 +492,14 @@ export function useCarteiraRF() {
     periodo,
     loading,
   };
+}
+
+/** A lamina de Renda Fixa. */
+export function useCarteiraRF() {
+  return useCarteiraDeTaxa("Renda Fixa");
+}
+
+/** A lamina de Tesouro Direto: NTN-B na curva, mesmos motores, mesma tela. */
+export function useCarteiraTesouroDireto() {
+  return useCarteiraDeTaxa("Tesouro Direto");
 }

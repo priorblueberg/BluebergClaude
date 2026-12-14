@@ -19,7 +19,7 @@
  * uso, a linha fica em branco e a página oferece a troca - somar o portfólio errado seria pior:
  * com o Maurício em uso, o dinheiro dele entraria como patrimônio do Daniel.
  */
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { PaginaCabecalho } from "@/components/PaginaPadrao";
 import {
@@ -28,9 +28,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { AlertTriangle, ChevronRight, RefreshCw } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   fimDeMesDaCarteira, montarPatrimonioPorConta, resumoDoPatrimonio, serieDoPatrimonio,
-  type AnoDoPatrimonio, type Modulo, type PatrimonioPorConta, type SaldoMensal,
+  type AnoDoPatrimonio, type FonteDeInvestimentos, type PatrimonioPorConta, type SaldoMensal,
 } from "@/lib/patrimonioGlobal";
 import PatrimonioChart, { passoDoEixo } from "@/components/PatrimonioChart";
 import { useCarteiraInvestimentos } from "@/hooks/useCarteiraInvestimentos";
@@ -72,11 +73,6 @@ const K = {
   total: "bg-muted/50 font-semibold",
 };
 
-const MODULOS: { chave: Modulo; rotulo: string }[] = [
-  { chave: "caixa", rotulo: "Caixa" },
-  { chave: "investimentos", rotulo: "Investimentos" },
-];
-
 function AnoDoPatrimonioTable({ ano }: { ano: AnoDoPatrimonio }) {
   return (
     <div className={K.cartao}>
@@ -93,24 +89,17 @@ function AnoDoPatrimonioTable({ ano }: { ano: AnoDoPatrimonio }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {/* Os dois módulos, cada um com o seu subtotal, e o Patrimônio Global fechando. */}
-            {MODULOS.map((mod) => (
-              <Fragment key={mod.chave}>
-                {ano.linhas.filter((l) => l.modulo === mod.chave).map((l) => (
-                  <TableRow key={l.chave}>
-                    <TableCell className={`${K.rotulo} pl-6`}>{l.rotulo}</TableCell>
-                    {l.valores.map((v, i) => (
-                      <TableCell key={i} className={K.mes}><Valor v={v} /></TableCell>
-                    ))}
-                  </TableRow>
+            {/* Uma linha por conta, na ordem de CONTAS_DO_PATRIMONIO (caixa e depois
+                investimentos), e o Patrimônio Global fechando. Sem os subtotais de módulo, que o
+                Daniel tirou em 10/12/2026: eles continuam em `subtotais`, para os cards do topo
+                e para a tela de Caixa. */}
+            {ano.linhas.map((l) => (
+              <TableRow key={l.chave}>
+                <TableCell className={K.rotulo}>{l.rotulo}</TableCell>
+                {l.valores.map((v, i) => (
+                  <TableCell key={i} className={K.mes}><Valor v={v} /></TableCell>
                 ))}
-                <TableRow className="border-b-2">
-                  <TableCell className={`${K.rotulo} font-semibold`}>{mod.rotulo}</TableCell>
-                  {ano.subtotais[mod.chave].map((v, i) => (
-                    <TableCell key={i} className={`${K.mes} font-semibold`}><Valor v={v} /></TableCell>
-                  ))}
-                </TableRow>
-              </Fragment>
+              </TableRow>
             ))}
             <TableRow className={K.total}>
               <TableCell className={K.rotulo}>Patrimônio Global</TableCell>
@@ -222,7 +211,7 @@ function ComInvestimentos({ saldos }: { saldos: SaldoMensal[] }) {
   const { carteiraRows, loading } = useCarteiraInvestimentos();
   const investimentos = useMemo(() => fimDeMesDaCarteira(carteiraRows), [carteiraRows]);
   const patrimonio = useMemo(
-    () => montarPatrimonioPorConta(saldos, loading ? null : investimentos),
+    () => montarPatrimonioPorConta(saldos, loading ? null : investimentos, "blueberg"),
     [saldos, investimentos, loading],
   );
   return (
@@ -237,6 +226,9 @@ function ComInvestimentos({ saldos }: { saldos: SaldoMensal[] }) {
 
 export default function PatrimonioGlobalPage() {
   const [saldos, setSaldos] = useState<SaldoMensal[] | null>(null);
+  // Abre no declarado: hoje e o unico modo que mostra a carteira inteira. O Blueberg so tem os
+  // fundos e uma acao, e a diferenca passa de R$ 600 mil. Inverter quando a carteira migrar.
+  const [fonte, setFonte] = useState<FonteDeInvestimentos>("declarado");
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   const { portfolios, ativo, carregando: carregandoPortfolios, ativar } = usePortfolios();
@@ -260,7 +252,13 @@ export default function PatrimonioGlobalPage() {
   useEffect(() => { void carregar(); }, []);
 
   const semInvestimentos = useMemo(
-    () => (saldos ? montarPatrimonioPorConta(saldos, null) : null),
+    () => (saldos ? montarPatrimonioPorConta(saldos, null, "blueberg") : null),
+    [saldos],
+  );
+
+  /** O modo declarado não depende dos motores nem do portfólio em uso: sai direto dos saldos. */
+  const declarado = useMemo(
+    () => (saldos ? montarPatrimonioPorConta(saldos, null, "declarado") : null),
     [saldos],
   );
 
@@ -270,10 +268,27 @@ export default function PatrimonioGlobalPage() {
         titulo="Patrimônio Global"
         subtitulo="Saldo de fim de mês de cada conta, das finanças pessoais e dos investimentos"
         acao={
-          <Button variant="outline" size="sm" onClick={() => void carregar()} disabled={carregando}>
-            <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${carregando ? "animate-spin" : ""}`} />
-            Atualizar
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* De onde vem a linha de investimentos. Só esta página tem o seletor. */}
+            <ToggleGroup
+              type="single"
+              size="sm"
+              value={fonte}
+              onValueChange={(v) => v && setFonte(v as FonteDeInvestimentos)}
+              className="rounded-md border border-border p-0.5"
+            >
+              <ToggleGroupItem value="declarado" className="px-3 text-xs">
+                Investimentos declarados
+              </ToggleGroupItem>
+              <ToggleGroupItem value="blueberg" className="px-3 text-xs">
+                Blueberg
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <Button variant="outline" size="sm" onClick={() => void carregar()} disabled={carregando}>
+              <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${carregando ? "animate-spin" : ""}`} />
+              Atualizar
+            </Button>
+          </div>
         }
       />
 
@@ -284,7 +299,7 @@ export default function PatrimonioGlobalPage() {
         </div>
       )}
 
-      {!carregandoPortfolios && !pessoalEmUso && (
+      {fonte === "blueberg" && !carregandoPortfolios && !pessoalEmUso && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3 text-sm">
           <span className="text-muted-foreground">
             {pessoal
@@ -307,9 +322,18 @@ export default function PatrimonioGlobalPage() {
 
       {saldos && (
         <section className="space-y-2">
-          {pessoalEmUso
-            ? <ComInvestimentos saldos={saldos} />
-            : semInvestimentos && <TabelaDoPatrimonio patrimonio={semInvestimentos} />}
+          <p className="text-xs text-muted-foreground">
+            {fonte === "declarado"
+              ? <>A linha <strong className="text-foreground">Investimentos</strong> mostra o saldo que você
+                  declarou todo mês. Cobre a carteira inteira, mas é manual e o último é de nov/2026.</>
+              : <>A linha <strong className="text-foreground">Investimentos</strong> vem dos motores do
+                  Blueberg. É o número vivo, mas hoje só tem os fundos e uma ação.</>}
+          </p>
+          {fonte === "declarado"
+            ? declarado && <TabelaDoPatrimonio patrimonio={declarado} />
+            : pessoalEmUso
+              ? <ComInvestimentos saldos={saldos} />
+              : semInvestimentos && <TabelaDoPatrimonio patrimonio={semInvestimentos} />}
         </section>
       )}
     </div>

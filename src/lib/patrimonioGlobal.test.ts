@@ -27,10 +27,11 @@ describe("montarPatrimonioPorConta", () => {
     const r = montarPatrimonioPorConta(
       [
         s("2026-07-01", "Bradesco", "Conta Corrente", 9085.33),
-        // o saldo manual da XP, a Conta Investimento e a custódia do Maurício saem por desenho
+        // o saldo manual da XP e a custódia do Maurício saem por desenho
         s("2026-07-01", "XP Investimentos", "Investimentos", 1572678.49),
-        s("2026-07-01", "XP Investimentos", "Conta Investimento", 525.5),
         s("2026-07-01", "Conta Maurício", "Investimentos", 280897.54),
+        // a Conta Investimento NÃO sai: é caixa da corretora e tem linha própria desde 10/12/2026
+        s("2026-07-01", "XP Investimentos", "Conta Investimento", 525.5),
         // a conta internacional também virou portfólio
         s("2026-07-01", "XP Internacional", "Investimentos", 100000),
       ],
@@ -38,8 +39,45 @@ describe("montarPatrimonioPorConta", () => {
     );
     const ano = r.anos[0];
     expect(ano.linhas.find((l) => l.chave === "portfolio")!.valores[6]).toBe(125135);
-    expect(ano.total[6]).toBe(134220.33);
+    expect(ano.linhas.find((l) => l.chave === "cc_inv")!.valores[6]).toBe(525.5);
+    // 9.085,33 + 125.135 + 525,50: o caixa da corretora entra, o saldo digitado não
+    expect(ano.total[6]).toBe(134745.83);
     expect(r.foraDaTabela).toEqual([]);
+  });
+
+  it("a Conta Investimento é caixa, apesar do nome (Daniel, 10/12/2026)", () => {
+    const r = montarPatrimonioPorConta([
+      s("2026-07-01", "XP Investimentos", "Conta Investimento", 525.5),
+    ], new Map([["2026-07", 1000]]));
+    const ano = r.anos[0];
+    expect(ano.linhas.find((l) => l.chave === "cc_inv")!.modulo).toBe("caixa");
+    expect(ano.subtotais.caixa[6]).toBe(525.5);
+    expect(ano.subtotais.investimentos[6]).toBe(1000);
+  });
+
+  it("fonte declarada: a linha de investimentos vem do saldo digitado, e o portfólio é ignorado", () => {
+    const entrada = [
+      s("2026-07-01", "Bradesco", "Conta Corrente", 9085.33),
+      s("2026-07-01", "XP Investimentos", "Investimentos", 1572678.49),
+      s("2026-07-01", "XP Investimentos", "Conta Investimento", 525.5),
+    ];
+    const r = montarPatrimonioPorConta(entrada, new Map([["2026-07", 125135]]), "declarado");
+    const ano = r.anos[0];
+    expect(ano.linhas.find((l) => l.chave === "portfolio")!.valores[6]).toBe(1572678.49);
+    expect(ano.total[6]).toBe(1582289.32);
+    // em uso, o saldo digitado não é mais "conta sem linha"
+    expect(r.foraDaTabela).toEqual([]);
+  });
+
+  it("fonte declarada só tem os meses declarados: agosto em diante fica em branco", () => {
+    const r = montarPatrimonioPorConta([
+      s("2026-07-01", "XP Investimentos", "Investimentos", 1000),
+      s("2026-08-01", "Bradesco", "Conta Corrente", 50),
+    ], new Map([["2026-08", 999999]]), "declarado");
+    const linha = r.anos[0].linhas.find((l) => l.chave === "portfolio")!;
+    expect(linha.valores[6]).toBe(1000);
+    expect(linha.valores[7]).toBeNull();
+    expect(r.anos[0].total[7]).toBe(50);
   });
 
   it("sem o portfólio, a linha de investimentos fica em branco e o resto continua", () => {

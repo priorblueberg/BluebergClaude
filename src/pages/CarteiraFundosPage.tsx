@@ -7,6 +7,8 @@ import AlertaFundoSemCota from "@/components/AlertaFundoSemCota";
 import { useAuth } from "@/hooks/useAuth";
 import { useDataReferencia } from "@/contexts/DataReferenciaContext";
 import { useDetalheDeFundo } from "@/hooks/useDetalheDeFundo";
+import { useMigracoesDeFundo } from "@/hooks/useMigracoesDeFundo";
+import { agruparPorMigracao } from "@/lib/agruparMigracoes";
 
 export default function CarteiraFundosPage() {
   const { carteiraInfo, carteiraRows, allProductRows, productList, cdiRecords, periodo, loading } = useCarteiraFundos();
@@ -15,6 +17,8 @@ export default function CarteiraFundosPage() {
   // Clique no fundo abre a mesma gaveta de detalhes da Posição Consolidada.
   const [codigoAberto, setCodigoAberto] = useState<string | null>(null);
   const { detalhe } = useDetalheDeFundo(codigoAberto);
+  // Fundo que migrou de CNPJ: a posição anterior aparece dentro da atual (Daniel, 02/10/2026).
+  const migracoes = useMigracoesDeFundo();
 
   // A mesma conta do % do CDI da gaveta: a rentabilidade do fundo sobre o CDI do periodo dele.
   const sobreCdi = useMemo(
@@ -22,7 +26,7 @@ export default function CarteiraFundosPage() {
     [productList, cdiRecords, periodo, dataReferenciaISO],
   );
 
-  const linhas: LinhaCarteira[] = productList.filter((p) => p.existiuNaJanela !== false).map((p) => ({
+  const linhasSoltas: LinhaCarteira[] = productList.filter((p) => p.existiuNaJanela !== false).map((p) => ({
     chave: String(p.analysisProduct.codigo_custodia),
     sobreCdi: sobreCdi.get(String(p.analysisProduct.codigo_custodia)) ?? null,
     nome: p.nome,
@@ -36,6 +40,12 @@ export default function CarteiraFundosPage() {
     ativo: p.ativo,
     lingueta: p.lingueta,
   }));
+
+  const linhas: LinhaCarteira[] = useMemo(
+    () => agruparPorMigracao(linhasSoltas, migracoes, (l) => l.chave)
+      .map(({ linha, filhas }) => (filhas.length ? { ...linha, filhas } : linha)),
+    [linhasSoltas, migracoes],
+  );
 
   return (
     <>
