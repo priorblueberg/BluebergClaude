@@ -229,9 +229,30 @@ export function permiteVendaNoSecundario(produtoNome: string | null | undefined)
  */
 export type AjusteDeCupom = "anterior" | "seguinte";
 
+/**
+ * Produtos cujo cupom anda para a FRENTE quando cai em dia nao util.
+ *
+ * Esta lista era `PRODUTOS_NEGOCIAVEIS_SECUNDARIO`. Sao duas perguntas diferentes - como o papel
+ * e VENDIDO e quando o emissor PAGA - e elas so coincidiam porque os tres primeiros produtos
+ * respondem sim as duas. A LIG separou as duas: ela paga no dia seguinte, mas o fechamento de
+ * posicao dela continua sem aceitar valor digitado, por falta de medida.
+ *
+ * A LIG entrou em 15/12/2026, medida na LIG Bradesco ABR/2027 (cupom mensal no dia 15, 12,72%
+ * a.a., 50 papeis de PU 1.000) contra o Historico de Carteira da XP em 30/11/2026. 15/11/2026
+ * caiu num domingo e 20/11 e feriado:
+ *
+ *   cupom em 16/11 (seguinte) -> 9 DU ate 30/11 -> 50.000 x 1,1272^(9/252)  = 50.214,31
+ *   cupom em 13/11 (anterior) -> 10 DU          -> 50.000 x 1,1272^(10/252) = 50.238,18
+ *
+ * A XP exibe 50.214,31. O erro de um dia util valia ~R$ 24 e aparecia no fechamento de todo mes
+ * em que o dia 15 cai em fim de semana - fevereiro, marco, agosto e novembro de 2026.
+ */
+export const PRODUTOS_CUPOM_DIA_SEGUINTE = ["DEBÊNTURES", "DEBENTURES", "CRI", "CRA", "LIG"];
+
 /** O cupom deste produto anda para a frente quando cai em dia nao util? */
 export function ajusteDeCupomDoProduto(produtoNome: string | null | undefined): AjusteDeCupom {
-  return permiteVendaNoSecundario(produtoNome) ? "seguinte" : "anterior";
+  const nome = (produtoNome ?? "").trim().toUpperCase();
+  return PRODUTOS_CUPOM_DIA_SEGUINTE.includes(nome) ? "seguinte" : "anterior";
 }
 
 export function gerarDatasPagamentoJuros(

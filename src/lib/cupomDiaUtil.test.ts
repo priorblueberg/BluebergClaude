@@ -12,6 +12,8 @@
  *
  * Em CRA, CRI e debênture o cupom anda para a FRENTE. Nos demais produtos continua andando para
  * trás, que foi como o motor fechou com o Gorila num CDB com cupom.
+ *
+ * A LIG entrou nessa lista em 15/12/2026, por medida própria - ver ligCupomDiaSeguinte.test.ts.
  */
 import { gerarDatasPagamentoJuros, ajusteDeCupomDoProduto, calcularRendaFixaDiario } from "./rendaFixaEngine";
 
@@ -38,11 +40,11 @@ function calendario(de: string, ate: string) {
 const CAL = calendario("2024-05-01", "2026-09-22");
 
 describe("ajuste do cupom em dia não útil", () => {
-  it("CRA, CRI e debênture andam para a frente; o resto, para trás", () => {
-    for (const p of ["CRA", "CRI", "Debêntures", "DEBENTURES"]) {
+  it("CRA, CRI, debênture e LIG andam para a frente; o resto, para trás", () => {
+    for (const p of ["CRA", "CRI", "Debêntures", "DEBENTURES", "LIG", " lig "]) {
       expect(ajusteDeCupomDoProduto(p)).toBe("seguinte");
     }
-    for (const p of ["CDB", "LCI", "LCA", "LCD", "LF", null, undefined]) {
+    for (const p of ["CDB", "LCI", "LCA", "LCD", "LF", "", null, undefined]) {
       expect(ajusteDeCupomDoProduto(p)).toBe("anterior");
     }
   });
