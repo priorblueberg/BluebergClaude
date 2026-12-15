@@ -109,6 +109,47 @@ export interface EngineInput {
    * nao util: CRA, CRI e debenture pagam no dia util SEGUINTE. Sem ele, vale a regra antiga.
    */
   produtoNome?: string | null;
+  /**
+   * Taxa do NEGOCIO - o yield que o comprador travou - quando o papel veio do secundario com
+   * agio ou desagio. O emissor paga o cupom pela taxa de EMISSAO (`taxa`); quanto a posicao
+   * VALE e dado pela taxa do negocio. Sao duas taxas, e ate aqui o motor so tinha uma.
+   *
+   * Medido no CRA Minerva (XP, 15/12/2026): emissao 11,8085%, negocio 12,45%, preco pago
+   * 998,154267 num papel de par 1.000. A XP mostra R$ 50.815,05 na curva; o motor dava
+   * R$ 51.297,24.
+   *
+   * Ausente, zero ou igual a `taxa`: nada muda e o caminho e o de sempre.
+   */
+  taxaAquisicao?: number | null;
+  /**
+   * Data de EMISSAO do titulo. So e lida junto com `taxaAquisicao`, e serve a uma coisa: o
+   * primeiro cupom de um papel comprado no secundario e CHEIO, contado desde a emissao e nao
+   * desde a compra. Quem detem na data de pagamento recebe o periodo inteiro, e o preco sujo
+   * pago ja embute os juros corridos - foi por isso que o Minerva saiu a 998,154267 e nao
+   * pelo seu preco limpo.
+   *
+   * Sem ela o motor paga um primeiro cupom pro-rata, a diferenca fica presa dentro do papel e
+   * o PU segue alto ate o vencimento.
+   */
+  dataEmissao?: string | null;
+  /**
+   * Ultimo dia em que o papel RENDE. Serve ao emissor que entra em regime especial: o titulo
+   * para de acruar na data do decreto, mas a posicao continua existindo ate alguem pagar -
+   * o FGC, a massa liquidanda, um acordo. Nao e `dataLimite`, que encerra a serie.
+   *
+   * Medido no CDB BANCO MASTER - JAN/2031 (XP, 15/12/2026): a XP congelou o PU em 1.147,89,
+   * que e 06/01/2025 mais 219 dias uteis a 17,20%, ou seja 17/11/2025, vespera da liquidacao.
+   * O FGC so pagou em 05/02/2026. Sem isto o motor acruava ate o pagamento e a posicao de
+   * janeiro/2026 ficava R$ 1.800 acima da XP.
+   */
+  rendeAte?: string | null;
+  /**
+   * O par do titulo - o preco de emissao -, que e a regua do cupom. Por padrao o motor usa
+   * `puInicial`, e nos papeis comprados ao par os dois sao o mesmo numero: foi so por isso
+   * que um campo so deu conta ate agora. No Minerva nao sao: ele entrou a 998,154267 e o
+   * cupom dele sai sobre 1.000.
+   */
+  puPar?: number | null;
   /** Pre-computed CDI map (data -> taxa_anual) to avoid rebuilding per product */
   precomputedCdiMap?: Map<string, number>;
   /** If true, skip sorting calendario (already sorted) */
@@ -316,10 +357,16 @@ function findDayBefore(dataInicio: string, calendario: EngineInput["calendario"]
 // ── Main engine ──
 
 export function calcularRendaFixaDiario(input: EngineInput): DailyRow[] {
-  const { dataInicio, dataCalculo, taxa, modalidade, puInicial, calendario, movimentacoes, dataResgateTotal, pagamento, vencimento, indexador, cdiRecords, dataLimite, precomputedCdiMap, calendarioSorted, ipcaFatores, produtoNome } = input;
+  const { dataInicio, dataCalculo, taxa, modalidade, puInicial, calendario, movimentacoes, dataResgateTotal, pagamento, vencimento, indexador, cdiRecords, dataLimite, precomputedCdiMap, calendarioSorted, ipcaFatores, produtoNome, taxaAquisicao, puPar, dataEmissao, rendeAte } = input;
 
   const cotaInicial = puInicial > 0 ? puInicial : 1000;
   const rawMultiplicador = getMultiplicador(modalidade, taxa);
+  // Secundario: o VALOR anda pela taxa do negocio, o CUPOM sai pela taxa de emissao.
+  const temYield = typeof taxaAquisicao === "number" && taxaAquisicao > 0
+    && Math.abs(taxaAquisicao - taxa) > 1e-9;
+  const yieldMultiplicador = temYield
+    ? Math.pow(1 + (taxaAquisicao as number) / 100, 1 / 252) - 1
+    : rawMultiplicador;
   const isPosFixadoCDI = (modalidade === "Pos Fixado" || modalidade === "Pós Fixado") && indexador === "CDI";
   const isMistaCDI = modalidade === "Mista" && indexador === "CDI";
   // IPCA+ tem a mesma forma do CDI+: indice do dia vezes o spread. O que muda e a
@@ -374,6 +421,16 @@ export function calcularRendaFixaDiario(input: EngineInput): DailyRow[] {
   let prevPuJurosPeriodicos = puInicial > 0 ? puInicial : 1000;
   let vnaAcumulado = puInicial > 0 ? puInicial : 1000;
   const puInicialCustodia = puInicial > 0 ? puInicial : 1000;
+  const puParCupom = typeof puPar === "number" && puPar > 0 ? puPar : puInicialCustodia;
+  // Dias uteis corridos desde o ultimo cupom. So serve ao cupom contratual do secundario,
+  // que nao pode ser derivado do saldo porque o saldo anda por outra taxa. Conta na mesma
+  // regua do motor - (inicio, pagamento] -, entao o dia do cupom entra e o da compra nao.
+  let duDesdeCupom = 0;
+  if (temYield && dataEmissao && dataEmissao < dataInicio) {
+    for (const c of sorted) {
+      if (c.dia_util && c.data > dataEmissao && c.data <= dataInicio) duDesdeCupom += 1;
+    }
+  }
   const effectiveDataLimite = dataLimite || vencimento || null;
   let prevBaseEconomica = 0;
   let prevRentDiariaPct = 0;
@@ -437,8 +494,14 @@ export function calcularRendaFixaDiario(input: EngineInput): DailyRow[] {
       const cdiArredondado = parseFloat(prevCdiDiario.toFixed(8));
       dailyMult = diaUtil ? cdiArredondado * (taxa / 100) : 0;
     } else {
-      dailyMult = diaUtil ? rawMultiplicador : 0;
+      dailyMult = diaUtil ? (temYield ? yieldMultiplicador : rawMultiplicador) : 0;
     }
+
+    // Emissor em liquidacao: para de render, mas a posicao fica de pe ate o pagamento.
+    const congelado = !!rendeAte && cal.data > rendeAte;
+    if (congelado) dailyMult = 0;
+
+    if (diaUtil && !congelado && cal.data > dataInicio) duDesdeCupom += 1;
 
     // O VENCIMENTO rende o proprio dia, como qualquer dia util. O que o Gorila faz e parar
     // de PUBLICAR preco: no dia do vencimento a posicao ja aparece zerada (quantidade 0) e
@@ -484,6 +547,13 @@ export function calcularRendaFixaDiario(input: EngineInput): DailyRow[] {
     // e o VNA corrigido; nos demais indexadores e o par.
     const puDepoisDoCupom = isMistaIPCA ? vnaAcumulado : puInicialCustodia;
 
+    // Cupom contratual: o emissor paga sobre o PAR, pela taxa de EMISSAO, pelos dias uteis do
+    // periodo. No papel comprado ao par isto da exatamente o que o motor ja derivava de
+    // "acumulado menos principal"; no secundario nao da, porque o acumulado anda por outra taxa.
+    const cupomUnitario = temYield
+      ? puParCupom * (Math.pow(1 + taxa / 100, duDesdeCupom / 252) - 1)
+      : 0;
+
     // W: Preço Unitário — compute BEFORE jurosPago
     let precoUnitario: number;
     const isNoVencimentoFinal = pagamento === "No Vencimento" && isFinalDay;
@@ -503,9 +573,18 @@ export function calcularRendaFixaDiario(input: EngineInput): DailyRow[] {
       //   15/07/2025 -> 1034,6103     15/07/2026 -> 1083,4927
       //
       // Antes o motor devolvia 1.000,00 nas quatro e jogava a correcao fora.
-      precoUnitario = puDepoisDoCupom;
+      // No secundario o PU NAO volta ao par: ele segue a curva do comprador e so perde o
+      // cupom que acabou de sair. E isso que faz a posicao convergir para o par no vencimento
+      // partindo de um preco que nunca foi o par.
+      precoUnitario = temYield
+        ? prevPrecoUnitario * (1 + yieldMultiplicador) - cupomUnitario
+        : puDepoisDoCupom;
     } else {
-      const puMult = (isMistaCDI || isMistaIPCA || isPosFixadoCDI) ? dailyMult : rawMultiplicador;
+      const puMult = congelado
+        ? 0
+        : (isMistaCDI || isMistaIPCA || isPosFixadoCDI)
+          ? dailyMult
+          : (temYield ? yieldMultiplicador : rawMultiplicador);
       precoUnitario = prevPrecoUnitario * puMult + prevPrecoUnitario;
     }
 
@@ -571,10 +650,15 @@ export function calcularRendaFixaDiario(input: EngineInput): DailyRow[] {
 
     // T: Juros Pago — now uses baseEconômica instead of valorInvestido
     let jurosPago: number;
+    // No secundario a quantidade vem da base economica dividida pelo PU de ENTRADA (o que
+    // foi pago), e o cupom e essa quantidade vezes o cupom unitario do par.
+    const cupomContratual = temYield && puInicialCustodia > 0
+      ? (tempBaseEconomica / puInicialCustodia) * cupomUnitario
+      : 0;
     if (isFinalDay && pagamento !== "No Vencimento") {
-      jurosPago = apoioCupom - tempBaseEconomica;
+      jurosPago = temYield ? cupomContratual : apoioCupom - tempBaseEconomica;
     } else if (isPagamento) {
-      jurosPago = apoioCupom - tempBaseEconomica;
+      jurosPago = temYield ? cupomContratual : apoioCupom - tempBaseEconomica;
     } else {
       jurosPago = 0;
     }
@@ -788,6 +872,7 @@ export function calcularRendaFixaDiario(input: EngineInput): DailyRow[] {
     prevSaldoCotas = saldoCotas1;
     prevValorCota = valorCota1;
     prevPrecoUnitario = precoUnitario;
+    if (isPagamento || (isFinalDay && pagamento !== "No Vencimento")) duDesdeCupom = 0;
     prevPuJurosPeriodicos = puJurosPeriodicos;
     prevBaseEconomica = baseEconomica;
     prevRentDiariaPct = rentDiariaPct;

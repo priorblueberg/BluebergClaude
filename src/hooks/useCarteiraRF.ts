@@ -54,6 +54,14 @@ interface CustodiaProduct {
   valor_investido: number;
   estrategia: string | null;
   emissor_nome: string;
+  /** Taxa do negocio no secundario. null = papel comprado ao par. */
+  taxa_aquisicao: number | null;
+  /** Par do titulo, a regua do cupom. Diferente do PU pago so no secundario. */
+  preco_emissao: number | null;
+  /** Emissao do titulo: inicio do primeiro periodo de cupom de quem comprou depois. */
+  data_emissao: string | null;
+  /** Ultimo dia em que o papel rende. Preenchido quando o emissor entra em liquidacao. */
+  rende_ate: string | null;
 }
 
 /**
@@ -145,7 +153,7 @@ export function useCarteiraRF() {
           .eq("user_id", user.id),
         supabase
           .from("custodia")
-          .select("id, codigo_custodia, nome, data_inicio, data_calculo, data_limite, taxa, modalidade, preco_unitario, resgate_total, pagamento, vencimento, indexador, valor_investido, estrategia, categorias(nome), produtos(nome), instituicoes(nome), emissores(nome)")
+          .select("id, codigo_custodia, nome, data_inicio, data_calculo, data_limite, taxa, modalidade, preco_unitario, resgate_total, pagamento, vencimento, indexador, valor_investido, estrategia, taxa_aquisicao, rende_ate, categorias(nome), produtos(nome), instituicoes(nome), emissores(nome), cadastro_de_titulos(preco_emissao, data_emissao)")
           .eq("user_id", user.id),
       ]);
 
@@ -195,6 +203,11 @@ export function useCarteiraRF() {
           valor_investido: Number(r.valor_investido),
           estrategia: r.estrategia || null,
           emissor_nome: r.emissores?.nome || "—",
+          taxa_aquisicao: r.taxa_aquisicao != null ? Number(r.taxa_aquisicao) : null,
+          preco_emissao: r.cadastro_de_titulos?.preco_emissao != null
+            ? Number(r.cadastro_de_titulos.preco_emissao) : null,
+          data_emissao: r.cadastro_de_titulos?.data_emissao || null,
+          rende_ate: r.rende_ate || null,
         }));
 
       if (rfProducts.length === 0 || !cartData || !cartData.data_inicio || !cartData.data_calculo || cartData.status === "Não Iniciada") {
@@ -356,6 +369,13 @@ export function useCarteiraRF() {
           dataLimite: product.data_limite,
           precomputedCdiMap: cdiMap,
           calendarioSorted: true,
+          // Secundario: sem taxa_aquisicao os tres sao nulos e o motor segue o caminho de
+          // sempre, que e o validado nos 32 fechamentos contra o Gorila.
+          taxaAquisicao: product.taxa_aquisicao,
+          puPar: product.preco_emissao,
+          dataEmissao: product.data_emissao,
+          // Emissor em liquidacao: congela o acrual sem tirar a posicao da carteira.
+          rendeAte: product.rende_ate,
         }));
         prodRowProducts.push(product);
       }
