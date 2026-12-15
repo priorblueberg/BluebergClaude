@@ -13,7 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useDataReferencia } from "@/contexts/DataReferenciaContext";
-import { useCarteiraRF, useCarteiraTesouroDireto, type ProductListItem } from "@/hooks/useCarteiraRF";
+import { useCarteiraRF, type ProductListItem } from "@/hooks/useCarteiraRF";
 import { useCarteiraFundos, useCarteiraPrevidencia } from "@/hooks/useCarteiraFundos";
 import { useCarteiraMoedas } from "@/hooks/useCarteiraMoedas";
 import { useCarteiraAcoes } from "@/hooks/useCarteiraAcoes";
@@ -40,7 +40,6 @@ export function useCarteiraInvestimentos() {
   const { user } = useAuth();
   const { appliedVersion, dataReferenciaISO } = useDataReferencia();
   const rf = useCarteiraRF();
-  const tesouro = useCarteiraTesouroDireto();
   const fundos = useCarteiraFundos();
   const previdencia = useCarteiraPrevidencia();
   const moedas = useCarteiraMoedas();
@@ -71,14 +70,12 @@ export function useCarteiraInvestimentos() {
     const juntar = (lista: ProductListItem[], rows: DailyRow[][]) => lista.map((item, i) => ({ item, rows: rows[i] ?? [] }));
     return [
       ...juntar(rf.productList, rf.allProductRows),
-      ...juntar(tesouro.productList, tesouro.allProductRows),
       ...juntar(fundos.productList, fundos.allProductRows),
       ...juntar(previdencia.productList, previdencia.allProductRows),
       ...juntar(moedas.productList, moedas.allProductRows),
       ...juntar(acoes.productList, acoes.allProductRows),
     ];
-  }, [rf.productList, rf.allProductRows, tesouro.productList, tesouro.allProductRows,
-    fundos.productList, fundos.allProductRows,
+  }, [rf.productList, rf.allProductRows, fundos.productList, fundos.allProductRows,
     previdencia.productList, previdencia.allProductRows,
     moedas.productList, moedas.allProductRows, acoes.productList, acoes.allProductRows]);
 

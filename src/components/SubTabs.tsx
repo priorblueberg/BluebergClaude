@@ -7,7 +7,6 @@ const tabs = [
   { label: "Fundos de Investimentos", url: "/carteira/fundos" },
   { label: "Moedas", url: "/carteira/moedas" },
   { label: "Renda Variável", url: "/carteira/renda-variavel" },
-  { label: "Tesouro Direto", url: "/carteira/tesouro-direto" },
   { label: "Previdência", url: "/carteira/previdencia" },
 ];
 

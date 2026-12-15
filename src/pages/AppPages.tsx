@@ -126,7 +126,7 @@ export { default as CarteiraRendaFixa } from "./CarteiraRendaFixaPage";
 export { default as CarteiraRendaVariavel } from "./CarteiraAcoesPage";
 export { default as CarteiraFundos } from "./CarteiraFundosPage";
 export { default as CarteiraPrevidencia } from "./CarteiraPrevidenciaPage";
-export { default as CarteiraTesouroDireto } from "./CarteiraTesouroDiretoPage";
+export const CarteiraTesouroDireto = () => <PageStub title="Tesouro Direto" />;
 export { default as CarteiraMoedas } from "./CarteiraMoedasPage";
 export { default as CarteiraAnaliseIndividual } from "./AnaliseIndividualPage";
 export { default as Movimentacoes } from "./MovimentacoesPage";
