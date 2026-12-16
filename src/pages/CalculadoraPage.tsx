@@ -158,8 +158,13 @@ export default function CalculadoraPage() {
             cdiRecords: (cdiRes.data || []).map((c: any) => ({ data: c.data, taxa_anual: Number(c.taxa_anual) })),
             dataLimite: product.data_limite,
             // Sem isto o papel indexado ao IPCA fica parado no PU de emissao na tela.
-            ipcaFatores: await fatoresIpcaSeNecessario(
-              product.indexador, product.vencimento, calendario, product.data_inicio),
+            ipcaFatores: await fatoresIpcaSeNecessario({
+              indexador: product.indexador,
+              vencimento: product.vencimento,
+              calendario,
+              dataInicio: product.data_inicio,
+              produtoNome: product.produto_nome,
+            }),
           });
           setRows(result);
         }
@@ -262,8 +267,13 @@ export default function CalculadoraPage() {
           dataLimite: product.data_limite,
           precomputedCdiMap: cdiMap,
           calendarioSorted: true,
-          ipcaFatores: fatoresIpcaDoTitulo(
-            seriesIpca, product.indexador, product.vencimento, calendario, product.data_inicio),
+          ipcaFatores: fatoresIpcaDoTitulo(seriesIpca, {
+            indexador: product.indexador,
+            vencimento: product.vencimento,
+            calendario,
+            dataInicio: product.data_inicio,
+            produtoNome: product.produto_nome,
+          }),
         });
       });
 

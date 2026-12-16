@@ -36,7 +36,35 @@ export interface IpcaProjecao {
   data_referencia?: string | null;
 }
 
+/**
+ * Qual indice o ciclo corrige. Sao duas convencoes de mercado, nao duas opinioes:
+ *
+ *  - "privado": o ciclo que abre no aniversario do mes M corrige pela variacao de M-1.
+ *    E o que o Gorila faz em CDB, LCI e debenture, medido em 157 ciclos (ver abaixo).
+ *    Nao mexer sem medir de novo.
+ *
+ *  - "tesouro": a convencao do VNA da NTN-B, que a ANBIMA publica e a XP usa. Tres
+ *    diferencas, todas consequencia de o VNA ser propriedade do TITULO e nao de quem
+ *    comprou:
+ *      a) o ciclo que abre em 15/M corrige pela variacao do PROPRIO mes M - uma
+ *         competencia a frente do privado. Na pratica: em 15/12 o ultimo indice
+ *         divulgado e o de novembro, e o ciclo que abre ali corre a projecao de
+ *         dezembro;
+ *      b) quando o IBGE divulga o indice no meio do ciclo, o VNA e reprecificado desde
+ *         a ABERTURA do ciclo, inclusive nos dias em que o papel ainda nao era do
+ *         Daniel. O privado so reprecifica a partir da compra;
+ *      c) o dut e a janela nominal entre os dias 15, sem os deslocamentos de fronteira
+ *         que o Gorila aplica no papel privado.
+ *
+ *    Medido em 16/12/2026 contra a tela da XP na curva, nas tres NTN-B Principal
+ *    compradas em 09/11/2026: a convencao privada deixava R$ 101,73 de diferenca,
+ *    crescendo todo dia util porque a competencia errada nunca se alcanca.
+ */
+export type ConvencaoIpca = "privado" | "tesouro";
+
 export interface FatoresIpcaInput {
+  /** @see ConvencaoIpca. Sem valor, "privado" - a convencao do papel de banco. */
+  convencao?: ConvencaoIpca;
   /** dia do mes do vencimento do titulo */
   diaAniversario: number;
   /** calendario ordenado por data */
@@ -248,6 +276,7 @@ function corteFim(
 
 export function construirFatoresIpcaDiarios(input: FatoresIpcaInput): Map<string, number> {
   const { diaAniversario, calendario, competencias, projecao, dataInicio } = input;
+  const tesouro = input.convencao === "tesouro";
   const oficiais = montarOficiais(competencias);
   const projecoes = montarProjecoes(projecao);
 
@@ -306,7 +335,7 @@ export function construirFatoresIpcaDiarios(input: FatoresIpcaInput): Map<string
   // carteira de teste, com padrao irregular e troca de sinal - assinatura de competencia
   // trocada, nao de janela.
   let deslocado = false;
-  if (dataInicio) {
+  if (!tesouro && dataInicio) {
     const proximo = aniversarios.find((a) => a.data >= dataInicio);
     const colado = !!proximo && !diasUteis.some((d) => d > dataInicio && d < proximo.data);
     if (proximo && colado && Number(proximo.data.slice(8, 10)) >= 15) {
@@ -321,7 +350,7 @@ export function construirFatoresIpcaDiarios(input: FatoresIpcaInput): Map<string
 
     // O ciclo que comeca no aniversario do mes M carrega a variacao do mes M-1 - ou a
     // do proprio mes M, quando o papel esta deslocado.
-    const competenciaDoCiclo = deslocado
+    const competenciaDoCiclo = (tesouro || deslocado)
       ? inicio.competencia
       : competenciaAnterior(inicio.competencia);
 
@@ -333,14 +362,14 @@ export function construirFatoresIpcaDiarios(input: FatoresIpcaInput): Map<string
     // O divisor usa as fronteiras deslocadas (ver `corteInicio` / `corteFim`); os dias
     // que recebem o fator, nao. No ciclo em que o papel nasce em cima do aniversario o
     // fechamento nao anda: nao ha ciclo anterior para emendar.
-    const cicloDaCompra = dataInicio != null && inicio.data === dataInicio;
-    const nasceEmMesAnterior =
+    const cicloDaCompra = !tesouro && dataInicio != null && inicio.data === dataInicio;
+    const nasceEmMesAnterior = !tesouro &&
       dataInicio != null && inicio.data <= dataInicio && dataInicio <= fim &&
       compraEmMesPosterior(inicio.data, dataInicio);
-    const abre = nasceEmMesAnterior
+    const abre = tesouro ? inicio.data : nasceEmMesAnterior
       ? proximoUtil(inicio.data)
       : corteInicio(inicio.data, ehDiaUtil, proximoUtil);
-    const fecha = nasceEmMesAnterior
+    const fecha = tesouro ? fim : nasceEmMesAnterior
       ? proximoUtil(fim)
       : cicloDaCompra
         ? fim
@@ -362,7 +391,7 @@ export function construirFatoresIpcaDiarios(input: FatoresIpcaInput): Map<string
     // de abril foi divulgado. Nao e dut errado: o erro nao cresce dia a dia, aparece de
     // uma vez e congela.
     const jaCorridosNaCompra =
-      dataInicio != null && dataInicio > inicio.data && dataInicio <= fim
+      !tesouro && dataInicio != null && dataInicio > inicio.data && dataInicio <= fim
         ? doCiclo.filter((d) => d <= dataInicio).length
         : 0;
 

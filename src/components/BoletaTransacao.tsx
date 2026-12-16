@@ -703,8 +703,13 @@ export default function BoletaTransacao({
           vencimento: selectedCustodia.vencimento,
           indexador: selectedCustodia.indexador,
           cdiRecords,
-          ipcaFatores: await fatoresIpcaSeNecessario(
-            selectedCustodia.indexador, selectedCustodia.vencimento, calendario, selectedCustodia.data_inicio),
+          ipcaFatores: await fatoresIpcaSeNecessario({
+            indexador: selectedCustodia.indexador,
+            vencimento: selectedCustodia.vencimento,
+            calendario,
+            dataInicio: selectedCustodia.data_inicio,
+            produtoNome: produtos.find((p) => p.id === selectedCustodia.produto_id)?.nome ?? null,
+          }),
         });
 
         const rowDia = rows.find((r) => r.data === dateISO);

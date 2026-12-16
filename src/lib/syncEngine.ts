@@ -193,8 +193,13 @@ async function syncManualResgatesTotais(
 
       if (calendario.length === 0) continue;
 
-      const ipcaFatores = await fatoresIpcaSeNecessario(
-        custodiaRecord.indexador, custodiaRecord.vencimento, calendario, custodiaRecord.data_inicio);
+      const ipcaFatores = await fatoresIpcaSeNecessario({
+        indexador: custodiaRecord.indexador,
+        vencimento: custodiaRecord.vencimento,
+        calendario,
+        dataInicio: custodiaRecord.data_inicio,
+        produtoNome: await nomeDoProduto(custodiaRecord.produto_id),
+      });
 
       const rows = ehPoupanca
         ? calcularPoupancaDiario({
@@ -335,8 +340,13 @@ async function syncResgateNoVencimento(
     if (!calendario || !movs) return;
 
     const cdiRecords = await fetchCdiIfNeeded(custodiaRecord.indexador, custodiaRecord.data_inicio, vencimento!);
-    const ipcaFatores = await fatoresIpcaSeNecessario(
-      custodiaRecord.indexador, custodiaRecord.vencimento, calendario, custodiaRecord.data_inicio);
+    const ipcaFatores = await fatoresIpcaSeNecessario({
+      indexador: custodiaRecord.indexador,
+      vencimento: custodiaRecord.vencimento,
+      calendario,
+      dataInicio: custodiaRecord.data_inicio,
+      produtoNome: await nomeDoProduto(custodiaRecord.produto_id),
+    });
 
     const rows = calcularRendaFixaDiario({
       dataInicio: custodiaRecord.data_inicio,
@@ -1166,8 +1176,13 @@ export async function reprocessMovimentacoesForCodigo(
       vencimento: baseInfo.vencimento,
       indexador: baseInfo.indexador,
       cdiRecords: cdiRecordsReprocess,
-      ipcaFatores: await fatoresIpcaSeNecessario(
-        baseInfo.indexador, baseInfo.vencimento, calendario, baseInfo.dataInicio),
+      ipcaFatores: await fatoresIpcaSeNecessario({
+        indexador: baseInfo.indexador,
+        vencimento: baseInfo.vencimento,
+        calendario,
+        dataInicio: baseInfo.dataInicio,
+        produtoNome: nomeProdutoReproc,
+      }),
     });
 
     const rowDia = rows.find((r) => r.data === mov.data);

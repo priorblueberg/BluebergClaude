@@ -223,7 +223,13 @@ export function useEventos() {
             vencimento: p.vencimento,
             indexador: p.indexador,
             cdiRecords,
-            ipcaFatores: fatoresIpcaDoTitulo(seriesIpca, p.indexador, p.vencimento, calendario, p.data_inicio),
+            ipcaFatores: fatoresIpcaDoTitulo(seriesIpca, {
+              indexador: p.indexador,
+              vencimento: p.vencimento,
+              calendario,
+              dataInicio: p.data_inicio,
+              produtoNome: (p as any).produtos?.nome ?? null,
+            }),
             calendarioSorted: true,
           }) as any[];
 

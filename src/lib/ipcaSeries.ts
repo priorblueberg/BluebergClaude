@@ -1,6 +1,11 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "./fetchAllRows";
-import { construirFatoresIpcaDiarios, type IpcaCompetencia, type IpcaProjecao } from "./ipcaEngine";
+import {
+  construirFatoresIpcaDiarios,
+  type ConvencaoIpca,
+  type IpcaCompetencia,
+  type IpcaProjecao,
+} from "./ipcaEngine";
 
 /**
  * Carga das series de IPCA e montagem dos fatores diarios por titulo.
@@ -87,22 +92,60 @@ export async function carregarSeriesIpca() {
 }
 
 /**
+ * Tudo que o motor precisa saber do papel. Em OBJETO, e com todo campo OBRIGATORIO
+ * aceitando `null`, de proposito: sao sete pontos de chamada espalhados pelo app, e um
+ * campo opcional aqui seria um campo esquecido la, sem erro de compilacao e sem aviso na
+ * tela - o papel so renderia pela convencao errada.
+ */
+export interface PedidoFatoresIpca {
+  indexador: string | null | undefined;
+  vencimento: string | null | undefined;
+  calendario: { data: string; dia_util: boolean }[];
+  dataInicio: string | null | undefined;
+  /**
+   * Nome do PRODUTO (`produtos.nome`), que decide a convencao do indice: titulo do
+   * Tesouro corrige pelo VNA da NTN-B, papel de banco pela convencao do Gorila.
+   * @see convencaoIpcaDoProduto
+   */
+  produtoNome: string | null | undefined;
+}
+
+/**
+ * A convencao vem do PRODUTO, nunca do dia do vencimento. A debenture COMGAS tambem
+ * vence dia 15 e bate com o Gorila na convencao privada: quem separa as duas familias e
+ * o emissor ser o Tesouro, nao o papel fazer aniversario no dia 15.
+ *
+ * Pega qualquer produto cujo nome comece com "Tesouro" - hoje so existe "Tesouro
+ * Direto", mas um "Tesouro IPCA+" ou "Tesouro Nacional" cadastrado amanha cairia na
+ * convencao errada em silencio se a comparacao fosse exata. Nenhum papel de banco se
+ * chama assim.
+ */
+export function convencaoIpcaDoProduto(produtoNome: string | null | undefined): ConvencaoIpca {
+  return (produtoNome || "").trim().toLowerCase().startsWith("tesouro")
+    ? "tesouro"
+    : "privado";
+}
+
+/** Chave de cache: dois papeis so compartilham fator se as quatro coisas baterem. */
+function chaveCache(dia: number, dataInicio: string | null | undefined, convencao: ConvencaoIpca) {
+  return `${dia}|${dataInicio || ""}|${convencao}`;
+}
+
+/**
  * Fatores diarios de IPCA para um titulo. Devolve undefined quando o papel nao e
  * indexado ao IPCA, para o motor seguir pelo caminho de sempre.
  */
 export async function fatoresIpcaSeNecessario(
-  indexador: string | null | undefined,
-  vencimento: string | null | undefined,
-  calendario: { data: string; dia_util: boolean }[],
-  dataInicio?: string | null
+  pedido: PedidoFatoresIpca
 ): Promise<Map<string, number> | undefined> {
+  const { indexador, vencimento, calendario, dataInicio } = pedido;
   if (!indexador || !indexador.includes("IPCA") || !vencimento) return undefined;
 
   const dia = Number(vencimento.slice(8, 10));
   if (!dia) return undefined;
 
-  // O cache tem que considerar a data de inicio: ela muda o primeiro ciclo.
-  const chave = `${dia}|${dataInicio || ""}`;
+  const convencao = convencaoIpcaDoProduto(pedido.produtoNome);
+  const chave = chaveCache(dia, dataInicio, convencao);
   const emCache = _porDia.get(chave);
   if (emCache) return emCache;
 
@@ -113,6 +156,7 @@ export async function fatoresIpcaSeNecessario(
     competencias,
     projecao,
     dataInicio,
+    convencao,
   });
   _porDia.set(chave, fatores);
   return fatores;
@@ -127,17 +171,16 @@ export type SeriesIpca = Awaited<ReturnType<typeof carregarSeriesIpca>>;
  */
 export function fatoresIpcaDoTitulo(
   series: SeriesIpca | null,
-  indexador: string | null | undefined,
-  vencimento: string | null | undefined,
-  calendario: { data: string; dia_util: boolean }[],
-  dataInicio?: string | null
+  pedido: PedidoFatoresIpca
 ): Map<string, number> | undefined {
+  const { indexador, vencimento, calendario, dataInicio } = pedido;
   if (!series || !indexador || !indexador.includes("IPCA") || !vencimento) return undefined;
 
   const dia = Number(vencimento.slice(8, 10));
   if (!dia) return undefined;
 
-  const chave = `${dia}|${dataInicio || ""}`;
+  const convencao = convencaoIpcaDoProduto(pedido.produtoNome);
+  const chave = chaveCache(dia, dataInicio, convencao);
   const emCache = _porDia.get(chave);
   if (emCache) return emCache;
 
@@ -147,6 +190,7 @@ export function fatoresIpcaDoTitulo(
     competencias: series.competencias,
     projecao: series.projecao,
     dataInicio,
+    convencao,
   });
   _porDia.set(chave, fatores);
   return fatores;
