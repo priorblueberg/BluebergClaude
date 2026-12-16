@@ -43,6 +43,10 @@ export function buildDetailRowsFromEngine(
   const cdiMap = new Map<string, CdiRecord>();
   cdiRecords.forEach(r => cdiMap.set(r.data, r));
 
+  // Meses e anos cujo percentual nao existe: ver "GANHO SEM BASE" no laco abaixo.
+  const semBaseMeses = new Set<string>();
+  const semBaseAnos = new Set<number>();
+
   let cdiFatorMensal = 1;
   let cdiFatorAnual = 1;
   let currentMonth = -1;
@@ -142,6 +146,24 @@ export function buildDetailRowsFromEngine(
     } else {
       dailyRent = row.rentabilidadeDiaria ?? 0;
     }
+
+    // GANHO SEM BASE: a vespera estava zerada, nada foi aplicado, e ainda assim o dia teve
+    // resultado. Nao ha denominador - o percentual nao e zero, e indefinido. Os dois ramos
+    // acima devolvem 0 nesse caso, e o 0 mentia duas vezes: escondia o ganho e deixava a
+    // PERDA posterior entrar sozinha com base cheia. A trava de opcoes de balcao de 2026
+    // fechava o ano em -100,00% tendo ganho e perdido exatamente os mesmos R$ 2.665,00.
+    //
+    // O mes em que isso acontece vira "-". Os outros meses seguem medidos: marco subir de
+    // 520 para 2.665 sao 412,50% de verdade. Quem nao sobrevive e todo acumulado que
+    // ENGLOBA o mes cego - No Ano e Acumulado -, porque multiplicar por (1 + 0) trata o
+    // ganho como se nao tivesse existido. Mesma regra de `rentIndefinida` no
+    // carteiraRendaFixaEngine, aplicada aqui na granularidade do mes.
+    if (dailyRent === 0 && Math.abs(row.ganhoDiario) > 0.005
+        && prevRowLiquido + row.aplicacoes <= 0.01) {
+      semBaseMeses.add(`${y}-${m}`);
+      semBaseAnos.add(y);
+    }
+
     if (dailyRent !== 0) {
       rentFatorMensal *= 1 + dailyRent;
       rentFatorAnual *= 1 + dailyRent;
@@ -183,6 +205,7 @@ export function buildDetailRowsFromEngine(
 
   const years = Array.from(new Set([...rentMonthly.keys(), ...cdiMonthly.keys()])).sort();
   const rows: DetailRow[] = [];
+  let acumCego = false;
   let rentFatorAcum = 1;
   let cdiFatorAcumRows = 1;
 
@@ -201,7 +224,8 @@ export function buildDetailRowsFromEngine(
     const percentualMs: (number | null)[] = [];
 
     for (let mm = 0; mm < 12; mm++) {
-      if (tMap?.has(mm)) {
+      const mesCego = semBaseMeses.has(`${year}-${mm}`);
+      if (tMap?.has(mm) && !mesCego) {
         const pct = tMap.get(mm)!;
         rentMs.push(parseFloat(pct.toFixed(2)));
         rentFatorAcum *= 1 + pct / 100;
@@ -216,10 +240,13 @@ export function buildDetailRowsFromEngine(
         cdiMs.push(null);
       }
       // % do CDI com todas as casas: dividir os valores ja arredondados erra ate ~0,3 ponto.
-      percentualMs.push(percentualDoCdi(tMap?.get(mm), cMap?.get(mm)));
+      percentualMs.push(mesCego ? null : percentualDoCdi(tMap?.get(mm), cMap?.get(mm)));
       patrimonioMs.push(pMap?.has(mm) ? parseFloat(pMap.get(mm)!.toFixed(2)) : null);
       ganhoMs.push(gMap?.has(mm) ? parseFloat(gMap.get(mm)!.toFixed(2)) : null);
     }
+
+    const anoCego = semBaseAnos.has(year);
+    if (anoCego) acumCego = true;
 
     rows.push({
       year,
@@ -227,15 +254,15 @@ export function buildDetailRowsFromEngine(
       ganhoFinanceiroMonths: ganhoMs,
       rentabilidadeMonths: rentMs,
       cdiMonths: cdiMs,
-      rentNoAno: rentYearly.has(year) ? parseFloat(rentYearly.get(year)!.toFixed(2)) : null,
-      rentAcumulado: parseFloat(((rentFatorAcum - 1) * 100).toFixed(2)),
+      rentNoAno: rentYearly.has(year) && !anoCego ? parseFloat(rentYearly.get(year)!.toFixed(2)) : null,
+      rentAcumulado: acumCego ? null : parseFloat(((rentFatorAcum - 1) * 100).toFixed(2)),
       cdiNoAno: cdiYearly.has(year) ? parseFloat(cdiYearly.get(year)!.toFixed(2)) : null,
       cdiAcumulado: parseFloat(((cdiFatorAcumRows - 1) * 100).toFixed(2)),
       cdiAcumuladoExato: (cdiFatorAcumRows - 1) * 100,
       ganhoNoAno: ganhoAnualMap.has(year) ? parseFloat(ganhoAnualMap.get(year)!.toFixed(2)) : null,
       ganhoAcumulado: ganhoAcum,
       percentualCdiMonths: percentualMs,
-      percentualCdiNoAno: percentualDoCdi(rentYearly.get(year), cdiYearly.get(year)),
+      percentualCdiNoAno: anoCego ? null : percentualDoCdi(rentYearly.get(year), cdiYearly.get(year)),
     });
   }
 
