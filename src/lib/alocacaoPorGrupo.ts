@@ -80,7 +80,10 @@ export function calcularAlocacaoPorGrupo({
       if (rows[i].data <= dataReferencia) {
         patrimonio = rows[i].liquido;
         // Com todas as casas: o % do CDI sai desta conta, e quem exibe arredonda.
-        rentabilidade = rows[i].rentAcumuladaPct * 100;
+        // Grupo que teve ganho sobre base zero não tem percentual: o acumulado só mediria a
+        // queda posterior (ver `rentIndefinida` em carteiraRendaFixaEngine). O ganho em reais
+        // continua saindo normalmente.
+        rentabilidade = rows[i].rentIndefinida ? null : rows[i].rentAcumuladaPct * 100;
         ganho = rows[i].rentAcumuladaRS;
         break;
       }

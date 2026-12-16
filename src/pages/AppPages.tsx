@@ -14,6 +14,7 @@ const ROTA_DA_CARTEIRA: Record<string, string> = {
   "Renda Variável": "/carteira/renda-variavel",
   "Tesouro Direto": "/carteira/tesouro-direto",
   "Previdência": "/carteira/previdencia",
+  "Outros Ativos": "/carteira/outros-ativos",
 };
 
 /**
@@ -128,6 +129,7 @@ export { default as CarteiraFundos } from "./CarteiraFundosPage";
 export { default as CarteiraPrevidencia } from "./CarteiraPrevidenciaPage";
 export const CarteiraTesouroDireto = () => <PageStub title="Tesouro Direto" />;
 export { default as CarteiraMoedas } from "./CarteiraMoedasPage";
+export { default as CarteiraOutrosAtivos } from "./CarteiraOutrosAtivosPage";
 export { default as CarteiraAnaliseIndividual } from "./AnaliseIndividualPage";
 export { default as Movimentacoes } from "./MovimentacoesPage";
 export { default as Eventos } from "./EventosPage";

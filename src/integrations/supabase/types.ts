@@ -1378,6 +1378,50 @@ export type Database = {
           }
         ]
       }
+      valores_de_posicao: {
+        Row: {
+          id: string
+          user_id: string
+          portfolio_id: string
+          custodia_id: string
+          data: string
+          valor: number
+          fonte: string | null
+          observacao: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          portfolio_id?: string
+          custodia_id: string
+          data: string
+          valor: number
+          fonte?: string | null
+          observacao?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          portfolio_id?: string
+          custodia_id?: string
+          data?: string
+          valor?: number
+          fonte?: string | null
+          observacao?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "valores_de_posicao_custodia_id_fkey"
+            columns: ["custodia_id"]
+            isOneToOne: false
+            referencedRelation: "custodia"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
     }
     Views: {
       [_ in never]: never

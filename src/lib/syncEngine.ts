@@ -1417,8 +1417,39 @@ export async function recalculateAllForDataReferencia(userId: string, dataRefere
     }
 
     // 4. Custodia que nao foi reconstruida nao existe mais (movimentacoes apagadas).
+    //
+    // "Nao foi reconstruida" so condena a custodia que NASCE de movimentacao, que
+    // ate 2026 eram todas. A de valor cadastrado nao tem nenhuma: a posicao dela e
+    // a propria lista de `valores_de_posicao`, digitada a mao. Sem a ressalva
+    // abaixo este delete a varria a cada recalculo - e o recalculo roda a cada
+    // troca de data de referencia, entao bastava o Daniel conferir outro dia para
+    // perder o cadastro. O `on delete cascade` levava os valores junto, de modo
+    // que nem o rastro ficava: a lamina voltava a zero sem nenhum erro na tela.
+    //
+    // A trava de opcoes de balcao de 2026 foi apagada assim tres vezes antes de
+    // alguem reparar. Protege-se pelo DADO (tem valor cadastrado), nao pela engine
+    // do produto: o proximo produto sem movimentacao ja nasce coberto.
     if (processedCodigos.size > 0) {
-      const lista = Array.from(processedCodigos).map((c) => `"${c}"`).join(",");
+      const protegidos = new Set(processedCodigos);
+
+      const valores = await fetchAllRows((de, ate) => supabase
+        .from("valores_de_posicao")
+        .select("custodia_id")
+        .eq("user_id", userId)
+        .range(de, ate));
+      const comValor = Array.from(new Set((valores ?? []).map((v: any) => v.custodia_id)));
+      if (comValor.length > 0) {
+        const { data: custodias } = await supabase
+          .from("custodia")
+          .select("codigo_custodia")
+          .eq("user_id", userId)
+          .in("id", comValor);
+        for (const c of (custodias ?? []) as any[]) {
+          if (c.codigo_custodia != null) protegidos.add(String(c.codigo_custodia));
+        }
+      }
+
+      const lista = Array.from(protegidos).map((c) => `"${c}"`).join(",");
       await supabase
         .from("custodia")
         .delete()

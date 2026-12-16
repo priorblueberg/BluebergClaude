@@ -74,7 +74,14 @@ export function buildDetailRowsFromEngine(
     const row = dailyRows[idx];
     const rowJurosPago = row.jurosPago ?? 0;
     const totalOutflow = row.resgates + rowJurosPago;
-    const isVencimentoDay = idx === dailyRows.length - 1 && row.liquido === 0 && totalOutflow > 0;
+    // O último dia, com a posição já zerada, entra quando saiu dinheiro (vencimento, resgate)
+    // ou quando houve RESULTADO nele. A segunda metade faltava, e só aparece em posição que
+    // zera por variação de valor em vez de resgate: a trava de opções de balcão de 2026
+    // perdia R$ 2.665,00 em 30/04 sem um centavo sair da conta, o dia era descartado aqui, e
+    // a tabela mensal fechava o ano com um ganho de R$ 2.665,00 que a lâmina de Investimentos
+    // (que soma o dia normalmente) não tinha.
+    const isVencimentoDay = idx === dailyRows.length - 1 && row.liquido === 0
+      && (totalOutflow > 0 || Math.abs(row.ganhoDiario) > 0.005);
     if (row.saldoCotas === 0 && row.liquido === 0 && !isVencimentoDay) {
       prevRowLiquido = row.liquido;
       continue;

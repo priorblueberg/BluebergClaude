@@ -11,6 +11,7 @@ import {
   CarteiraFundos,
   CarteiraPrevidencia,
   CarteiraMoedas,
+  CarteiraOutrosAtivos,
   CarteiraTesouroDireto,
   
   Movimentacoes,
@@ -165,6 +166,7 @@ const App = () => (
                 <Route path="/carteira/renda-variavel" element={<CarteiraRendaVariavel />} />
                 <Route path="/carteira/fundos" element={<CarteiraFundos />} />
                 <Route path="/carteira/moedas" element={<CarteiraMoedas />} />
+                <Route path="/carteira/outros-ativos" element={<CarteiraOutrosAtivos />} />
                 <Route path="/carteira/previdencia" element={<CarteiraPrevidencia />} />
                 <Route path="/carteira/tesouro-direto" element={<CarteiraTesouroDireto />} />
                 <Route path="/posicao-consolidada" element={<PosicaoConsolidadaPage />} />

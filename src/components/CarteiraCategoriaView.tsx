@@ -134,7 +134,9 @@ export default function CarteiraCategoriaView({
     for (let i = carteiraRows.length - 1; i >= 0; i--) {
       if (carteiraRows[i].data <= dataReferenciaISO) {
         patrimonio = carteiraRows[i].liquido;
-        rent = carteiraRows[i].rentAcumuladaPct * 100;
+        // Série que teve ganho sobre base zero não tem percentual: ele só mediria a queda
+        // posterior (ver `rentIndefinida` em carteiraRendaFixaEngine). O ganho em R$ fica.
+        rent = carteiraRows[i].rentIndefinida ? null : carteiraRows[i].rentAcumuladaPct * 100;
         ganho = carteiraRows[i].rentAcumuladaRS;
         break;
       }

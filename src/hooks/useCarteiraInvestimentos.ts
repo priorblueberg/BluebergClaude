@@ -17,6 +17,7 @@ import { useCarteiraRF, type ProductListItem } from "@/hooks/useCarteiraRF";
 import { useCarteiraFundos, useCarteiraPrevidencia } from "@/hooks/useCarteiraFundos";
 import { useCarteiraMoedas } from "@/hooks/useCarteiraMoedas";
 import { useCarteiraAcoes } from "@/hooks/useCarteiraAcoes";
+import { useCarteiraValorCadastrado } from "@/hooks/useCarteiraValorCadastrado";
 import { calcularCarteiraRendaFixa } from "@/lib/carteiraRendaFixaEngine";
 import { buildCarteiraDetailRows } from "@/lib/detailRowsBuilder";
 import { ateAData } from "@/lib/janelaDaCarteira";
@@ -44,6 +45,7 @@ export function useCarteiraInvestimentos() {
   const previdencia = useCarteiraPrevidencia();
   const moedas = useCarteiraMoedas();
   const acoes = useCarteiraAcoes();
+  const outros = useCarteiraValorCadastrado();
 
   const [infoBruta, setInfoBruta] = useState<InfoDaCarteiraGeral | null>(null);
   const [infoLoading, setInfoLoading] = useState(true);
@@ -74,10 +76,12 @@ export function useCarteiraInvestimentos() {
       ...juntar(previdencia.productList, previdencia.allProductRows),
       ...juntar(moedas.productList, moedas.allProductRows),
       ...juntar(acoes.productList, acoes.allProductRows),
+      ...juntar(outros.productList, outros.allProductRows),
     ];
   }, [rf.productList, rf.allProductRows, fundos.productList, fundos.allProductRows,
     previdencia.productList, previdencia.allProductRows,
-    moedas.productList, moedas.allProductRows, acoes.productList, acoes.allProductRows]);
+    moedas.productList, moedas.allProductRows, acoes.productList, acoes.allProductRows,
+    outros.productList, outros.allProductRows]);
 
   const allProductRows = useMemo(() => produtos.map((p) => p.rows), [produtos]);
   const productList = useMemo(() => produtos.map((p) => p.item), [produtos]);
@@ -85,11 +89,12 @@ export function useCarteiraInvestimentos() {
   /** Calendário da união: cada categoria busca o seu a partir do próprio início. */
   const calendario = useMemo(() => {
     const map = new Map<string, { data: string; dia_util: boolean }>();
-    for (const c of [...rf.calendario, ...fundos.calendario, ...moedas.calendario, ...acoes.calendario]) {
+    for (const c of [...rf.calendario, ...fundos.calendario, ...moedas.calendario, ...acoes.calendario,
+      ...outros.calendario]) {
       map.set(c.data, { data: c.data, dia_util: c.dia_util });
     }
     return Array.from(map.values()).sort((a, b) => a.data.localeCompare(b.data));
-  }, [rf.calendario, fundos.calendario, moedas.calendario, acoes.calendario]);
+  }, [rf.calendario, fundos.calendario, moedas.calendario, acoes.calendario, outros.calendario]);
 
   /**
    * Período da carteira de Investimentos: até o MAIOR fim entre as carteiras com posição. A carteira
@@ -98,10 +103,10 @@ export function useCarteiraInvestimentos() {
    */
   const periodo = useMemo(
     () => periodoDaCarteira(
-      [rf.periodo, fundos.periodo, moedas.periodo, acoes.periodo].filter((p): p is PeriodoDaCarteira => !!p),
+      [rf.periodo, fundos.periodo, moedas.periodo, acoes.periodo, outros.periodo].filter((p): p is PeriodoDaCarteira => !!p),
       dataGlobalEfetiva(calendario, dataReferenciaISO),
     ),
-    [rf.periodo, fundos.periodo, moedas.periodo, acoes.periodo, calendario, dataReferenciaISO],
+    [rf.periodo, fundos.periodo, moedas.periodo, acoes.periodo, outros.periodo, calendario, dataReferenciaISO],
   );
 
   const carteiraInfo = useMemo(
@@ -120,9 +125,10 @@ export function useCarteiraInvestimentos() {
     marcar(fundos.productList, fundos.periodo);
     marcar(moedas.productList, moedas.periodo);
     marcar(acoes.productList, acoes.periodo);
+    marcar(outros.productList, outros.periodo);
     return mapa;
   }, [rf.productList, rf.periodo, fundos.productList, fundos.periodo, moedas.productList, moedas.periodo,
-    acoes.productList, acoes.periodo]);
+    acoes.productList, acoes.periodo, outros.productList, outros.periodo]);
 
   const carteiraRows = useMemo(() => {
     if (!carteiraInfo?.data_inicio || !carteiraInfo?.data_calculo || calendario.length === 0) return [];
@@ -161,7 +167,7 @@ export function useCarteiraInvestimentos() {
   return {
     carteiraInfo,
     notFound,
-    loading: infoLoading || rf.loading || fundos.loading || moedas.loading || acoes.loading,
+    loading: infoLoading || rf.loading || fundos.loading || moedas.loading || acoes.loading || outros.loading,
     produtos,
     allProductRows,
     productList,

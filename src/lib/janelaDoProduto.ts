@@ -8,6 +8,8 @@ export interface MetricasNaJanela {
   ganho: number;
   /** Rentabilidade time-weighted DENTRO da janela, em %. */
   rentabilidade: number;
+  /** true quando houve ganho sobre base zero: o percentual acima não mede tudo. */
+  rentIndefinida: boolean;
   /** false quando o papel não tem nenhum dia dentro da janela (morreu antes dela). */
   existiuNaJanela: boolean;
 }
@@ -46,7 +48,7 @@ export function metricasDoProdutoNaJanela(
         Math.abs(r.ganhoDiario) > 0.005),
   );
   if (!existiuNaJanela) {
-    return { patrimonio: 0, ganho: 0, rentabilidade: 0, existiuNaJanela: false };
+    return { patrimonio: 0, ganho: 0, rentabilidade: 0, rentIndefinida: false, existiuNaJanela: false };
   }
 
   const linhas = calcularCarteiraRendaFixa({ productRows: [rows], calendario, dataInicio, dataCalculo });
@@ -55,6 +57,7 @@ export function metricasDoProdutoNaJanela(
     patrimonio: ultima?.liquido ?? 0,
     ganho: ultima?.rentAcumuladaRS ?? 0,
     rentabilidade: (ultima?.rentAcumuladaPct ?? 0) * 100,
+    rentIndefinida: ultima?.rentIndefinida ?? false,
     existiuNaJanela: true,
   };
 }
